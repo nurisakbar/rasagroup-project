@@ -125,15 +125,20 @@ class SendSalesOrderToWmsJob implements ShouldQueue
             'items' => $itemsPayload,
         ];
 
-        // is_update selalu dikirim: true bila order sudah pernah dikirim ke WMS (wms_so_status terisi),
-        // false bila belum. Bila API WMS lama menolak properti ini, dikirim ulang tanpa field tersebut.
-        // Pengecualian: gagal dengan "belum bisa diverifikasi ke sistem pusat" berarti SO belum pernah masuk WMS.
-        $neverReachedWms = $order->wms_so_status !== null
-            && str_contains(strtolower((string) $order->wms_so_failure_reason), 'belum bisa diverifikasi');
-        $payload['is_update'] = $order->wms_so_status !== null && ! $neverReachedWms;
+        // is_update selalu dikirim: false bila order belum pernah dikirim ke WMS (wms_so_status null,
+        // atau failure reason menunjukkan SO belum pernah masuk/dikirim ke WMS), true selain itu.
+        $payload['is_update'] = self::shouldUseIsUpdate($order);
 
         try {
             $response = $this->postSalesOrder($apiUrl, $apiKey, $payload);
+
+            if (($payload['is_update'] ?? false) === true && $this->indicatesNeverSent($response)) {
+                Log::warning('WMS Sync: WMS menyatakan SO belum pernah dikirim, kirim ulang dengan is_update=false.', [
+                    'order_number' => $order->order_number,
+                ]);
+                $payload['is_update'] = false;
+                $response = $this->postSalesOrder($apiUrl, $apiKey, $payload);
+            }
 
             if (isset($payload['is_update']) && $this->rejectsIsUpdate($response)) {
                 Log::warning('WMS Sync: API WMS menolak is_update, kirim ulang tanpa field tersebut.', [
@@ -286,6 +291,25 @@ class SendSalesOrderToWmsJob implements ShouldQueue
     }
 
     /**
+     * Tentukan nilai flag is_update saat mengirim Sales Order ke WMS.
+     * Bernilai false jika SO belum pernah dikirim atau WMS menyatakan SO belum pernah dikirim / belum bisa diverifikasi.
+     */
+    public static function shouldUseIsUpdate(Order $order): bool
+    {
+        if ($order->wms_so_status === null) {
+            return false;
+        }
+
+        $reason = strtolower((string) $order->wms_so_failure_reason);
+
+        if (str_contains($reason, 'belum pernah dikirim') || str_contains($reason, 'belum bisa diverifikasi')) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
      * @param  array<string, mixed>  $payload
      */
     private function postSalesOrder(string $apiUrl, string $apiKey, array $payload): \Illuminate\Http\Client\Response
@@ -294,6 +318,12 @@ class SendSalesOrderToWmsJob implements ShouldQueue
             'x-api-key' => $apiKey,
             'Accept' => 'application/json',
         ])->timeout(30)->post(rtrim($apiUrl, '/') . '/sales-orders', $payload);
+    }
+
+    private function indicatesNeverSent(\Illuminate\Http\Client\Response $response): bool
+    {
+        return ! $response->successful()
+            && str_contains(strtolower($response->body()), 'belum pernah dikirim');
     }
 
     private function rejectsIsUpdate(\Illuminate\Http\Client\Response $response): bool
