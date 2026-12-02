@@ -4,7 +4,6 @@
 
 @section('content')
 @php
-    $selectedId = $selectedOutlet ? (string) $selectedOutlet->id : '';
     $openMonths = $forecast->openMonths();
     $monthLabels = \App\Models\DistributorForecast::MONTH_LABELS;
     $fmt = fn ($n) => number_format($n, 0, ',', '.');
@@ -34,10 +33,9 @@
                         <div class="fc-head-top">
                             <div>
                                 <h1 class="fc-title">Forecast {{ $year }}</h1>
-                                <p class="fc-help mb-0">Perkiraan kebutuhan tiap subdist rekrutan Anda per produk, dalam <strong>satuan botol/pcs</strong>. Bulan yang sedang berjalan dan sebelumnya dikunci.@if($salesName) Sales Rasa: <strong>{{ $salesName }}</strong>.@endif</p>
+                                <p class="fc-help mb-0">Perkiraan kebutuhan Anda per produk tiap bulan, dalam <strong>satuan botol/pcs</strong>. Bulan yang sedang berjalan dan sebelumnya dikunci.@if($salesName) Sales Rasa: <strong>{{ $salesName }}</strong>.@endif</p>
                             </div>
                             <form method="GET" action="{{ route('buyer.forecast.index') }}">
-                                @if($selectedId)<input type="hidden" name="outlet" value="{{ $selectedId }}">@endif
                                 <select name="year" class="form-select" onchange="this.form.submit()" aria-label="Tahun forecast">
                                     @foreach($years as $y)
                                         <option value="{{ $y }}" {{ $y === $year ? 'selected' : '' }}>Tahun {{ $y }}</option>
@@ -45,13 +43,11 @@
                                 </select>
                             </form>
                         </div>
-                        @if($outlets->isNotEmpty())
-                            <div class="fc-stats">
-                                <div><span>{{ $outlets->count() }}</span>Subdist</div>
-                                <div><span>{{ $outletSummary->count() }}</span>Sudah diisi</div>
-                                <div><span>{{ $fmt($grandUnits) }}</span>Total unit {{ $year }}</div>
-                            </div>
-                        @endif
+                        <div class="fc-stats">
+                            <div><span>{{ $lines->count() }}</span>Produk diisi</div>
+                            <div><span>{{ count($openMonths) }}</span>Bulan terbuka</div>
+                            <div><span>{{ $fmt($grandUnits) }}</span>Total unit {{ $year }}</div>
+                        </div>
                     </div>
 
                     @if(session('import_errors'))
@@ -61,159 +57,128 @@
                         </div>
                     @endif
 
-                    @if($outlets->isEmpty())
-                        <div class="fc-card fc-empty">
-                            <div class="fc-empty-icon"><i class="fi-rs-users"></i></div>
-                            <h2>Belum ada subdist rekrutan</h2>
-                            <p>Forecast diisi per subdist yang mendaftar lewat link rekrutmen Anda. Bagikan link Anda dulu, lalu kembali ke halaman ini.</p>
-                            <a href="{{ route('buyer.outlet-referral.index') }}" class="fc-btn fc-btn-main">Buka Outlet dan Subdist</a>
-                        </div>
-                    @else
-                        {{-- Langkah 1: pilih subdist --}}
-                        <div class="fc-card">
-                            <h2 class="fc-step"><span>1</span> Pilih subdist</h2>
-                            <div class="fc-chips">
-                                @foreach($outlets as $outlet)
-                                    @php $sum = $outletSummary->get((string) $outlet->id); @endphp
-                                    <a href="{{ route('buyer.forecast.index', ['year' => $year, 'outlet' => $outlet->id]) }}"
-                                       class="fc-chip {{ (string) $outlet->id === $selectedId ? 'is-active' : '' }}">
-                                        <strong>{{ $outlet->name }}</strong>
-                                        <small>{{ $sum ? $sum['products'] . ' produk · ' . $fmt($sum['units']) . ' unit' : 'Belum diisi' }}</small>
-                                    </a>
-                                @endforeach
+                    {{-- Langkah 1: isi forecast --}}
+                    <div class="fc-card">
+                        <div class="fc-step-row">
+                            <h2 class="fc-step"><span>1</span> Isi kebutuhan per bulan <em>{{ $year }}</em></h2>
+                            <div class="fc-toolbar">
+                                <a href="{{ route('buyer.forecast.export', ['year' => $year]) }}" class="fc-btn fc-btn-ghost" title="Unduh Excel berisi semua produk master, tinggal isi jumlah per bulan"><i class="fi-rs-download"></i> Template Excel</a>
+                                <button type="button" class="fc-btn fc-btn-out" data-bs-toggle="modal" data-bs-target="#addProductsModal"><i class="fi-rs-plus"></i> Tambah produk</button>
                             </div>
                         </div>
 
-                        {{-- Langkah 2: isi forecast --}}
-                        <div class="fc-card">
-                            <div class="fc-step-row">
-                                <h2 class="fc-step"><span>2</span> Isi forecast <em>{{ $selectedOutlet->name }}</em></h2>
-                                <div class="fc-toolbar">
-                                    <a href="{{ route('buyer.forecast.export', ['year' => $year, 'outlet' => $selectedId]) }}" class="fc-btn fc-btn-ghost" title="Unduh Excel berisi semua produk master untuk {{ $selectedOutlet->name }}, tinggal isi jumlahnya"><i class="fi-rs-download"></i> Template Excel</a>
-                                    <button type="button" class="fc-btn fc-btn-out" data-bs-toggle="modal" data-bs-target="#addProductsModal"><i class="fi-rs-plus"></i> Tambah produk</button>
-                                </div>
+                        @if($lines->isEmpty())
+                            <div class="fc-empty fc-empty-inline">
+                                <div class="fc-empty-icon"><i class="fi-rs-box"></i></div>
+                                <h3>Belum ada produk di forecast {{ $year }}</h3>
+                                <p>Pilih produk yang Anda butuhkan, lalu isi perkiraan jumlah kebutuhan per bulan.</p>
+                                <button type="button" class="fc-btn fc-btn-main" data-bs-toggle="modal" data-bs-target="#addProductsModal"><i class="fi-rs-plus"></i> Tambah produk pertama</button>
                             </div>
-
-                            @if($lines->isEmpty())
-                                <div class="fc-empty fc-empty-inline">
-                                    <div class="fc-empty-icon"><i class="fi-rs-box"></i></div>
-                                    <h3>Belum ada produk untuk {{ $selectedOutlet->name }}</h3>
-                                    <p>Pilih produk yang diperkirakan dibeli subdist ini, lalu isi jumlah per bulan.</p>
-                                    <button type="button" class="fc-btn fc-btn-main" data-bs-toggle="modal" data-bs-target="#addProductsModal"><i class="fi-rs-plus"></i> Tambah produk pertama</button>
-                                </div>
-                            @else
-                                <p class="fc-help">Isi angka di bulan yang masih terbuka. Tombol <strong>Samakan</strong> menyalin angka bulan terbuka pertama ke semua bulan terbuka lainnya di baris itu.</p>
-                                <form method="POST" action="{{ route('buyer.forecast.update') }}" id="forecast-form">
-                                    @csrf
-                                    @method('PUT')
-                                    <input type="hidden" name="year" value="{{ $year }}">
-                                    <input type="hidden" name="outlet" value="{{ $selectedId }}">
-                                    <div class="fc-scroll">
-                                        <table class="fc-table">
-                                            <thead>
-                                                <tr>
-                                                    <th class="fc-sticky">Produk</th>
-                                                    @foreach($monthLabels as $m => $label)
-                                                        <th class="{{ $forecast->monthLocked($m) ? 'is-locked' : '' }}">{{ $label }}@if($forecast->monthLocked($m)) <i class="fi-rs-lock"></i>@endif</th>
-                                                    @endforeach
-                                                    <th>Total</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                @foreach($lines as $line)
-                                                    <tr data-line="{{ $line->id }}">
-                                                        <td class="fc-sticky">
-                                                            <strong>{{ $line->product->name ?? '-' }}</strong>
-                                                            <span class="fc-code">{{ $line->product->code ?? '' }}@if($line->product?->brand) · {{ $line->product->brand->name }}@endif</span>
-                                                            <span class="fc-actions">
-                                                                @if(count($openMonths) > 1)
-                                                                    <button type="button" class="fc-link js-same" title="Salin angka bulan terbuka pertama ke bulan terbuka lainnya"><i class="fi-rs-copy"></i> Samakan</button>
-                                                                @endif
-                                                                @if($service->canDelete($line))
-                                                                    <button type="submit" form="delete-{{ $line->id }}" class="fc-link fc-link-del" title="Hapus produk dari forecast"><i class="fi-rs-trash"></i> Hapus</button>
-                                                                @endif
-                                                            </span>
-                                                        </td>
-                                                        @foreach(range(1, 12) as $m)
-                                                            @if($forecast->monthLocked($m))
-                                                                <td class="is-locked">{{ $fmt($line->qty($m)) }}</td>
-                                                            @else
-                                                                <td><input type="number" min="0" step="1" inputmode="numeric" class="fc-qty" name="lines[{{ $line->id }}][{{ $m }}]" value="{{ $line->qty($m) }}" data-orig="{{ $line->qty($m) }}" data-month="{{ $m }}"></td>
-                                                            @endif
-                                                        @endforeach
-                                                        <td class="fc-rowtotal"><strong>{{ $fmt($line->total()) }}</strong></td>
-
-                                                    </tr>
-                                                @endforeach
-                                            </tbody>
-                                            <tfoot>
-                                                <tr>
-                                                    <td class="fc-sticky">Total {{ $selectedOutlet->name }}</td>
-                                                    @foreach(range(1, 12) as $m)
-                                                        <td data-foot="{{ $m }}">{{ $fmt($totals[$m]) }}</td>
-                                                    @endforeach
-                                                    <td data-foot="all">{{ $fmt($totals->sum()) }}</td>
-                                                </tr>
-                                            </tfoot>
-                                        </table>
-                                    </div>
-
-                                    {{-- Langkah 3: simpan --}}
-                                    <div class="fc-savebar" id="savebar">
-                                        <div class="fc-savebar-text"><span class="fc-step-mini">3</span> <span id="savebar-msg">Belum ada perubahan</span></div>
-                                        <button type="submit" class="fc-btn fc-btn-main" id="savebtn" disabled>Simpan perubahan</button>
-                                    </div>
-                                </form>
-                                @foreach($lines as $line)
-                                    @if($service->canDelete($line))
-                                        <form method="POST" action="{{ route('buyer.forecast.destroy', $line) }}" id="delete-{{ $line->id }}" onsubmit="return confirm('Hapus produk ini dari forecast {{ $selectedOutlet->name }}?');">
-                                            @csrf
-                                            @method('DELETE')
-                                        </form>
-                                    @endif
-                                @endforeach
-                            @endif
-                        </div>
-
-                        {{-- Excel (opsional) --}}
-                        <details class="fc-card fc-excel" {{ session('import_errors') ? 'open' : '' }}>
-                            <summary><i class="fi-rs-download"></i> Isi lewat Excel <small>(opsional, praktis untuk banyak produk sekaligus)</small></summary>
-                            <ol class="fc-excel-steps">
-                                <li><strong>Unduh template.</strong> Sudah berisi semua produk master (kode, nama, merek), tinggal isi jumlah per bulan di kolom kuning.</li>
-                                <li><strong>Isi jumlahnya</strong> dalam botol/pcs. Baris yang dikosongkan diabaikan.</li>
-                                <li><strong>Upload kembali</strong> file yang sama.</li>
-                            </ol>
-                            <div class="fc-excel-row">
-                                <a href="{{ route('buyer.forecast.export', ['year' => $year, 'outlet' => $selectedId]) }}" class="fc-btn fc-btn-main"><i class="fi-rs-download"></i> Template {{ $selectedOutlet->name }}</a>
-                                @if($outlets->count() > 1)
-                                    <a href="{{ route('buyer.forecast.export', ['year' => $year]) }}" class="fc-btn fc-btn-out">Template semua subdist</a>
-                                @endif
-                            </div>
-                            <form method="POST" action="{{ route('buyer.forecast.import') }}" enctype="multipart/form-data" class="fc-upload mt-15">
+                        @else
+                            <p class="fc-help">Isi angka di bulan yang masih terbuka. Tombol <strong>Samakan</strong> menyalin angka bulan terbuka pertama ke semua bulan terbuka lainnya di baris itu.</p>
+                            <form method="POST" action="{{ route('buyer.forecast.update') }}" id="forecast-form">
                                 @csrf
+                                @method('PUT')
                                 <input type="hidden" name="year" value="{{ $year }}">
-                                <input type="file" name="file" accept=".xlsx,.xls,.csv" class="form-control" required>
-                                <button type="submit" class="fc-btn fc-btn-main">Upload</button>
+                                <div class="fc-scroll">
+                                    <table class="fc-table">
+                                        <thead>
+                                            <tr>
+                                                <th class="fc-sticky">Produk</th>
+                                                @foreach($monthLabels as $m => $label)
+                                                    <th class="{{ $forecast->monthLocked($m) ? 'is-locked' : '' }}">{{ $label }}@if($forecast->monthLocked($m)) <i class="fi-rs-lock"></i>@endif</th>
+                                                @endforeach
+                                                <th>Total</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach($lines as $line)
+                                                <tr data-line="{{ $line->id }}">
+                                                    <td class="fc-sticky">
+                                                        <strong>{{ $line->product->name ?? '-' }}</strong>
+                                                        <span class="fc-code">{{ $line->product->code ?? '' }}@if($line->product?->brand) · {{ $line->product->brand->name }}@endif</span>
+                                                        <span class="fc-actions">
+                                                            @if(count($openMonths) > 1)
+                                                                <button type="button" class="fc-link js-same" title="Salin angka bulan terbuka pertama ke bulan terbuka lainnya"><i class="fi-rs-copy"></i> Samakan</button>
+                                                            @endif
+                                                            @if($service->canDelete($line))
+                                                                <button type="submit" form="delete-{{ $line->id }}" class="fc-link fc-link-del" title="Hapus produk dari forecast"><i class="fi-rs-trash"></i> Hapus</button>
+                                                            @endif
+                                                        </span>
+                                                    </td>
+                                                    @foreach(range(1, 12) as $m)
+                                                        @if($forecast->monthLocked($m))
+                                                            <td class="is-locked">{{ $fmt($line->qty($m)) }}</td>
+                                                        @else
+                                                            <td><input type="number" min="0" step="1" inputmode="numeric" class="fc-qty" name="lines[{{ $line->id }}][{{ $m }}]" value="{{ $line->qty($m) }}" data-orig="{{ $line->qty($m) }}" data-month="{{ $m }}"></td>
+                                                        @endif
+                                                    @endforeach
+                                                    <td class="fc-rowtotal"><strong>{{ $fmt($line->total()) }}</strong></td>
+                                                </tr>
+                                            @endforeach
+                                        </tbody>
+                                        <tfoot>
+                                            <tr>
+                                                <td class="fc-sticky">Total {{ $year }}</td>
+                                                @foreach(range(1, 12) as $m)
+                                                    <td data-foot="{{ $m }}">{{ $fmt($totals[$m]) }}</td>
+                                                @endforeach
+                                                <td data-foot="all">{{ $fmt($totals->sum()) }}</td>
+                                            </tr>
+                                        </tfoot>
+                                    </table>
+                                </div>
+
+                                {{-- Langkah 2: simpan --}}
+                                <div class="fc-savebar" id="savebar">
+                                    <div class="fc-savebar-text"><span class="fc-step-mini">2</span> <span id="savebar-msg">Belum ada perubahan</span></div>
+                                    <button type="submit" class="fc-btn fc-btn-main" id="savebtn" disabled>Simpan perubahan</button>
+                                </div>
                             </form>
-                            @error('file') <small class="text-danger">{{ $message }}</small> @enderror
-                        </details>
-                    @endif
+                            @foreach($lines as $line)
+                                @if($service->canDelete($line))
+                                    <form method="POST" action="{{ route('buyer.forecast.destroy', $line) }}" id="delete-{{ $line->id }}" onsubmit="return confirm('Hapus produk ini dari forecast {{ $year }}?');">
+                                        @csrf
+                                        @method('DELETE')
+                                    </form>
+                                @endif
+                            @endforeach
+                        @endif
+                    </div>
+
+                    {{-- Excel (opsional) --}}
+                    <details class="fc-card fc-excel" {{ session('import_errors') ? 'open' : '' }}>
+                        <summary><i class="fi-rs-download"></i> Isi lewat Excel <small>(opsional, praktis untuk banyak produk sekaligus)</small></summary>
+                        <ol class="fc-excel-steps">
+                            <li><strong>Unduh template.</strong> Sudah berisi semua produk master (kode, nama, merek), tinggal isi jumlah kebutuhan per bulan di kolom kuning.</li>
+                            <li><strong>Isi jumlahnya</strong> dalam botol/pcs. Baris yang dikosongkan diabaikan.</li>
+                            <li><strong>Upload kembali</strong> file yang sama.</li>
+                        </ol>
+                        <div class="fc-excel-row">
+                            <a href="{{ route('buyer.forecast.export', ['year' => $year]) }}" class="fc-btn fc-btn-main"><i class="fi-rs-download"></i> Unduh Template Excel {{ $year }}</a>
+                        </div>
+                        <form method="POST" action="{{ route('buyer.forecast.import') }}" enctype="multipart/form-data" class="fc-upload mt-15">
+                            @csrf
+                            <input type="hidden" name="year" value="{{ $year }}">
+                            <input type="file" name="file" accept=".xlsx,.xls,.csv" class="form-control" required>
+                            <button type="submit" class="fc-btn fc-btn-main">Upload</button>
+                        </form>
+                        @error('file') <small class="text-danger">{{ $message }}</small> @enderror
+                    </details>
                 </div>
             </div>
         </div>
     </div>
 </div>
 
-@if($outlets->isNotEmpty())
 {{-- Modal tambah produk (banyak sekaligus) --}}
 <div class="modal fade" id="addProductsModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <form method="POST" action="{{ route('buyer.forecast.store') }}" class="modal-content fc-modal">
             @csrf
             <input type="hidden" name="year" value="{{ $year }}">
-            <input type="hidden" name="outlet_id" value="{{ $selectedId }}">
             <div class="modal-header">
-                <h5 class="modal-title">Tambah produk untuk {{ $selectedOutlet->name }}</h5>
+                <h5 class="modal-title">Tambah produk ke forecast {{ $year }}</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
             </div>
             <div class="modal-body">
@@ -240,7 +205,6 @@
         </form>
     </div>
 </div>
-@endif
 @endsection
 
 @push('styles')

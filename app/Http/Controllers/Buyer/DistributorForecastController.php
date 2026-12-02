@@ -18,7 +18,7 @@ use Illuminate\View\View;
 use Maatwebsite\Excel\Facades\Excel;
 
 /**
- * Forecast kebutuhan distributor per outlet rekrutan × produk × bulan (satuan botol/pcs).
+ * Forecast kebutuhan langsung distributor per produk × bulan (satuan botol/pcs).
  */
 class DistributorForecastController extends Controller
 {
@@ -32,24 +32,9 @@ class DistributorForecastController extends Controller
         $year = $this->year($request);
         $forecast = $this->service->forecastFor($distributor, $year);
 
-        $allLines = $forecast->lines()->with(['product:id,code,name,brand_id,unit', 'product.brand:id,name'])->get();
-        $outlets = $this->service->outlets($distributor);
-
-        // Subdist yang sedang diisi: pilihan user, selain itu subdist pertama yang sudah punya baris, selain itu yang pertama.
-        $selectedId = (string) $request->input('outlet', '');
-        if (! $outlets->contains(fn ($o) => (string) $o->id === $selectedId)) {
-            $withLines = $allLines->pluck('outlet_id')->map(fn ($id) => (string) $id)->unique();
-            $selectedId = (string) ($outlets->first(fn ($o) => $withLines->contains((string) $o->id))?->id ?? $outlets->first()?->id ?? '');
-        }
-        $selectedOutlet = $outlets->first(fn ($o) => (string) $o->id === $selectedId);
-
-        $lines = $allLines->filter(fn ($line) => (string) $line->outlet_id === $selectedId)
+        $lines = $forecast->lines()->with(['product:id,code,name,brand_id,unit', 'product.brand:id,name'])->get()
             ->sortBy(fn ($line) => strtolower($line->product->code ?? ''))
             ->values();
-
-        // Ringkasan per subdist untuk pilihan di langkah 1.
-        $outletSummary = $allLines->groupBy(fn ($line) => (string) $line->outlet_id)
-            ->map(fn ($group) => ['products' => $group->count(), 'units' => $group->sum(fn ($line) => $line->total())]);
 
         $addedProductIds = $lines->pluck('product_id')->all();
         $products = Product::where('status', 'active')->whereNotNull('code')
@@ -61,10 +46,7 @@ class DistributorForecastController extends Controller
             'year' => $year,
             'years' => DistributorForecast::selectableYears(),
             'lines' => $lines,
-            'outlets' => $outlets,
-            'selectedOutlet' => $selectedOutlet,
-            'outletSummary' => $outletSummary,
-            'grandUnits' => $allLines->sum(fn ($line) => $line->total()),
+            'grandUnits' => $lines->sum(fn ($line) => $line->total()),
             'products' => $products,
             'totals' => $totals,
             'salesName' => DistributorForecastService::salesName($distributor),
@@ -72,35 +54,33 @@ class DistributorForecastController extends Controller
         ]);
     }
 
-    /** Tambah satu atau beberapa produk ke forecast sebuah subdist (baris dibuat kosong bila belum ada). */
+    /** Tambah satu atau beberapa produk ke forecast distributor (baris dibuat kosong bila belum ada). */
     public function store(Request $request): RedirectResponse
     {
         $distributor = $this->distributor();
         $year = $this->year($request);
-        $outletIds = $this->service->outlets($distributor)->pluck('id')->map(fn ($id) => (string) $id)->all();
 
         $validated = $request->validate([
-            'outlet_id' => ['required', Rule::in($outletIds)],
             'product_id' => ['nullable', 'required_without:product_ids', Rule::exists('products', 'id')],
             'product_ids' => ['nullable', 'required_without:product_id', 'array', 'max:200'],
             'product_ids.*' => [Rule::exists('products', 'id')],
             'qty' => ['nullable', 'array'],
             'qty.*' => ['nullable', 'integer', 'min:0', 'max:99999999'],
         ], [
-            'outlet_id.in' => 'Subdist harus subdist rekrutan Anda.',
             'product_id.required_without' => 'Pilih minimal satu produk.',
             'product_ids.required_without' => 'Pilih minimal satu produk.',
         ]);
 
-        $outlet = User::findOrFail($validated['outlet_id']);
-        $productIds = collect($validated['product_ids'] ?? [])->when(! empty($validated['product_id']), fn ($c) => $c->push($validated['product_id']))->unique()->values();
+        $productIds = collect($validated['product_ids'] ?? [])
+            ->when(! empty($validated['product_id']), fn ($c) => $c->push($validated['product_id']))
+            ->unique()
+            ->values();
         $forecast = $this->service->forecastFor($distributor, $year);
 
         $ignored = [];
         foreach ($productIds as $productId) {
             $result = $this->service->saveLine(
                 $forecast,
-                $outlet,
                 Product::withoutGlobalScopes()->findOrFail($productId),
                 $validated['qty'] ?? [],
                 Auth::id(),
@@ -111,8 +91,8 @@ class DistributorForecastController extends Controller
 
         $count = $productIds->count();
 
-        return $this->toIndex($year, $outlet->id)
-            ->with('success', ($count > 1 ? "{$count} produk ditambahkan" : 'Produk ditambahkan') . " ke forecast {$outlet->name}. Isi jumlah per bulan lalu simpan." . $this->lockedNote($ignored));
+        return $this->toIndex($year)
+            ->with('success', ($count > 1 ? "{$count} produk ditambahkan" : 'Produk ditambahkan') . " ke forecast {$year}. Isi jumlah per bulan lalu simpan." . $this->lockedNote($ignored));
     }
 
     /** Simpan semua angka di tabel sekaligus. */
@@ -128,20 +108,20 @@ class DistributorForecastController extends Controller
             'lines.*.*' => ['nullable', 'integer', 'min:0', 'max:99999999'],
         ]);
 
-        $lines = $forecast->lines()->with(['outlet', 'product'])->get()->keyBy(fn ($line) => (string) $line->id);
+        $lines = $forecast->lines()->with('product')->get()->keyBy(fn ($line) => (string) $line->id);
         $changed = 0;
         $ignored = [];
         foreach ($validated['lines'] ?? [] as $lineId => $quantities) {
             $line = $lines[(string) $lineId] ?? null;
-            if (! $line) {
+            if (! $line || ! $line->product) {
                 continue;
             }
-            $result = $this->service->saveLine($forecast, $line->outlet, $line->product, $quantities, Auth::id(), 'web');
+            $result = $this->service->saveLine($forecast, $line->product, $quantities, Auth::id(), 'web');
             $changed += $result['changed'];
             $ignored = array_merge($ignored, $result['ignored_locked']);
         }
 
-        return $this->toIndex($year, $request->input('outlet'))
+        return $this->toIndex($year)
             ->with('success', $changed > 0 ? "Forecast disimpan ({$changed} angka berubah)." . $this->lockedNote($ignored) : 'Tidak ada perubahan.');
     }
 
@@ -155,30 +135,23 @@ class DistributorForecastController extends Controller
         }
 
         $year = $line->forecast->year;
-        $outletId = $line->outlet_id;
         $this->service->deleteLine($line, Auth::id());
 
-        return $this->toIndex($year, $outletId)->with('success', 'Produk dihapus dari forecast.');
+        return $this->toIndex($year)->with('success', 'Produk dihapus dari forecast.');
     }
 
-    /** Unduh template berisi semua produk master: subdist terpilih (?outlet=) atau semua subdist (tanpa ?outlet). */
+    /** Unduh template berisi semua produk master aktif untuk tahun terpilih. */
     public function export(Request $request)
     {
         $distributor = $this->distributor();
         $year = $this->year($request);
         $forecast = $this->service->forecastFor($distributor, $year);
 
-        $outlet = null;
-        if ($request->filled('outlet')) {
-            $outlet = $this->service->outlets($distributor)->first(fn ($o) => (string) $o->id === (string) $request->input('outlet'));
-            abort_unless($outlet, 404);
-        }
-
-        $suffix = $outlet ? '_' . \Illuminate\Support\Str::slug($outlet->name) : '_semua-subdist';
+        $code = $distributor->distributor_sales_code ?: $distributor->id;
 
         return Excel::download(
-            new DistributorForecastExport($forecast, $outlet ? (string) $outlet->id : null),
-            "forecast_{$distributor->distributor_sales_code}_{$year}{$suffix}.xlsx"
+            new DistributorForecastExport($forecast),
+            "forecast_{$code}_{$year}.xlsx"
         );
     }
 
@@ -189,24 +162,24 @@ class DistributorForecastController extends Controller
         $request->validate(['file' => ['required', 'file', 'mimes:xlsx,xls,csv', 'max:5120']]);
 
         $forecast = $this->service->forecastFor($distributor, $year);
-        $import = new DistributorForecastImport($forecast, $distributor, Auth::id());
+        $import = new DistributorForecastImport($forecast, Auth::id());
         Excel::import($import, $request->file('file'));
 
         if ($import->errors) {
-            return redirect()->route('buyer.forecast.index', ['year' => $year])
+            return $this->toIndex($year)
                 ->with('error', 'Upload dibatalkan, tidak ada data yang disimpan. Perbaiki lalu upload ulang.')
                 ->with('import_errors', array_slice($import->errors, 0, 50));
         }
 
         $note = $import->ignoredLocked > 0 ? " {$import->ignoredLocked} angka di bulan yang sudah berjalan diabaikan." : '';
 
-        return redirect()->route('buyer.forecast.index', ['year' => $year])
+        return $this->toIndex($year)
             ->with('success', "Upload berhasil: {$import->saved} baris diproses, {$import->changedCells} angka berubah.{$note}");
     }
 
-    private function toIndex(int $year, $outletId = null): RedirectResponse
+    private function toIndex(int $year): RedirectResponse
     {
-        return redirect()->route('buyer.forecast.index', array_filter(['year' => $year, 'outlet' => $outletId]));
+        return redirect()->route('buyer.forecast.index', ['year' => $year]);
     }
 
     private function distributor(): User

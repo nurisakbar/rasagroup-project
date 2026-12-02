@@ -14,8 +14,9 @@ use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /**
- * Forecast distributor: hanya outlet rekrutan, satuan pcs, bulan berjalan dikunci, upload Excel + tabel web,
- * audit perubahan, dan laporan admin. Butuh MySQL yang sudah termigrasi.
+ * Forecast distributor: langsung kebutuhan distributor per produk × bulan (satuan pcs),
+ * bulan berjalan dikunci, upload Excel + tabel web, audit perubahan, dan laporan admin.
+ * Butuh MySQL yang sudah termigrasi.
  */
 class DistributorForecastTest extends TestCase
 {
@@ -23,9 +24,7 @@ class DistributorForecastTest extends TestCase
 
     private User $distributor;
 
-    private User $outlet;
-
-    private User $otherOutlet;
+    private User $subdist;
 
     private Product $product;
 
@@ -42,11 +41,10 @@ class DistributorForecastTest extends TestCase
 
         $this->distributor = User::factory()->create(['role' => User::ROLE_DISTRIBUTOR, 'wa_verified_at' => now(), 'is_active' => true]);
         $this->distributor->refresh();
-        $this->outlet = User::factory()->create([
-            'role' => User::ROLE_SUBDIST, 'name' => 'Outlet Forecast Uji', 'email' => 'outlet.forecast.' . uniqid() . '@contoh.test',
+        $this->subdist = User::factory()->create([
+            'role' => User::ROLE_SUBDIST, 'name' => 'Subdist Uji', 'email' => 'subdist.forecast.' . uniqid() . '@contoh.test',
             'sales_code' => $this->distributor->distributor_sales_code, 'wa_verified_at' => now(),
         ]);
-        $this->otherOutlet = User::factory()->create(['role' => User::ROLE_OUTLET, 'name' => 'Outlet Bukan Rekrutan', 'wa_verified_at' => now()]);
         $this->product = Product::withoutGlobalScopes()->whereNotNull('code')->where('code', '!=', '')->firstOrFail();
     }
 
@@ -59,29 +57,27 @@ class DistributorForecastTest extends TestCase
     private function line(): ?DistributorForecastLine
     {
         return DistributorForecastLine::whereHas('forecast', fn ($q) => $q->where('distributor_id', $this->distributor->id)->where('year', 2026))
-            ->where('outlet_id', $this->outlet->id)->where('product_id', $this->product->id)->first();
+            ->where('product_id', $this->product->id)->first();
     }
 
     public function test_page_is_for_distributors_only(): void
     {
         $this->actingAs($this->distributor)->get(route('buyer.forecast.index'))
-            ->assertOk()->assertSee('Forecast 2026')->assertSee('Outlet Forecast Uji')->assertDontSee('Outlet Bukan Rekrutan');
+            ->assertOk()->assertSee('Forecast 2026')->assertDontSee('Pilih subdist');
 
-        $this->actingAs($this->outlet)->get(route('buyer.forecast.index'))->assertForbidden();
+        $this->actingAs($this->subdist)->get(route('buyer.forecast.index'))->assertForbidden();
     }
 
-    public function test_add_line_only_for_referred_outlet_and_locked_months_ignored(): void
+    public function test_add_line_directly_for_distributor_and_locked_months_ignored(): void
     {
         $this->actingAs($this->distributor)->post(route('buyer.forecast.store'), [
-            'year' => 2026, 'outlet_id' => $this->otherOutlet->id, 'product_id' => $this->product->id,
-        ])->assertSessionHasErrors('outlet_id');
-
-        $this->actingAs($this->distributor)->post(route('buyer.forecast.store'), [
-            'year' => 2026, 'outlet_id' => $this->outlet->id, 'product_id' => $this->product->id,
+            'year' => 2026, 'product_id' => $this->product->id,
             'qty' => [6 => 100, 7 => 200, 12 => 300],
         ])->assertRedirect(route('buyer.forecast.index', ['year' => 2026]));
 
         $line = $this->line();
+        $this->assertNotNull($line);
+        $this->assertNull($line->outlet_id);
         $this->assertSame([0, 200, 300], [$line->qty(6), $line->qty(7), $line->qty(12)]);
         $this->assertSame(2, DistributorForecastRevision::where('forecast_id', $line->forecast_id)->count());
     }
@@ -89,7 +85,7 @@ class DistributorForecastTest extends TestCase
     public function test_grid_update_saves_open_months_and_records_revisions(): void
     {
         $forecast = DistributorForecast::create(['distributor_id' => $this->distributor->id, 'year' => 2026]);
-        $line = DistributorForecastLine::create(['forecast_id' => $forecast->id, 'outlet_id' => $this->outlet->id, 'product_id' => $this->product->id, 'qty_3' => 50, 'qty_8' => 10]);
+        $line = DistributorForecastLine::create(['forecast_id' => $forecast->id, 'product_id' => $this->product->id, 'qty_3' => 50, 'qty_8' => 10]);
 
         $this->actingAs($this->distributor)->put(route('buyer.forecast.update'), [
             'year' => 2026, 'lines' => [$line->id => [3 => 999, 8 => 15, 9 => 20]],
@@ -105,10 +101,10 @@ class DistributorForecastTest extends TestCase
         $this->assertNotNull($line->fresh());
     }
 
-    public function test_excel_upload_matches_bill_to_and_item_number(): void
+    public function test_excel_upload_matches_item_number(): void
     {
-        $header = 'Customer Name,Bill-To,NewSalesName,Item Number,Description,Brand,January,February,March,April,May,June,July,August,September,October,November,December';
-        $row = "Outlet Forecast Uji,{$this->outlet->email},,{$this->product->code},,," . '5,5,5,5,5,5,"21,408",7,8,9,10,11';
+        $header = 'Item Number,Description,Brand,January,February,March,April,May,June,July,August,September,October,November,December';
+        $row = "{$this->product->code},,," . '5,5,5,5,5,5,"21,408",7,8,9,10,11';
         $file = UploadedFile::fake()->createWithContent('forecast.csv', $header . "\n" . $row . "\n");
 
         $this->actingAs($this->distributor)->post(route('buyer.forecast.import'), ['year' => 2026, 'file' => $file])
@@ -120,8 +116,8 @@ class DistributorForecastTest extends TestCase
 
         // Satu baris salah membatalkan seluruh file.
         $bad = UploadedFile::fake()->createWithContent('forecast.csv', $header . "\n"
-            . "Outlet Forecast Uji,{$this->outlet->email},,{$this->product->code},,,0,0,0,0,0,0,1,1,1,1,1,1\n"
-            . "Outlet Bukan Rekrutan,{$this->otherOutlet->email},,{$this->product->code},,,0,0,0,0,0,0,1,1,1,1,1,1\n");
+            . "{$this->product->code},,,0,0,0,0,0,0,1,1,1,1,1,1\n"
+            . "KODE-TIDAK-ADA,,,0,0,0,0,0,0,1,1,1,1,1,1\n");
         $this->actingAs($this->distributor)->post(route('buyer.forecast.import'), ['year' => 2026, 'file' => $bad])
             ->assertSessionHas('import_errors');
         $this->assertSame(21408, $this->line()->qty(7));
@@ -130,7 +126,7 @@ class DistributorForecastTest extends TestCase
     public function test_export_and_admin_report(): void
     {
         $forecast = DistributorForecast::create(['distributor_id' => $this->distributor->id, 'year' => 2026]);
-        DistributorForecastLine::create(['forecast_id' => $forecast->id, 'outlet_id' => $this->outlet->id, 'product_id' => $this->product->id, 'qty_2' => 21408]);
+        DistributorForecastLine::create(['forecast_id' => $forecast->id, 'product_id' => $this->product->id, 'qty_2' => 21408]);
 
         $this->actingAs($this->distributor)->get(route('buyer.forecast.export', ['year' => 2026]))
             ->assertOk()->assertDownload();
@@ -141,7 +137,7 @@ class DistributorForecastTest extends TestCase
         $rows = $this->actingAs($admin, 'admin')
             ->getJson(route('admin.reports.distributor-forecast.index', ['year' => 2026, 'distributor_id' => $this->distributor->id]), ['X-Requested-With' => 'XMLHttpRequest'])
             ->assertOk()->json('data');
-        $this->assertSame(['Outlet Forecast Uji', $this->outlet->email, $this->product->code, '21.408'], [$rows[0]['customer'], $rows[0]['bill_to'], $rows[0]['item_number'], $rows[0]['qty_2']]);
+        $this->assertSame([$this->distributor->name, $this->product->code, '21.408'], [$rows[0]['distributor'], $rows[0]['item_number'], $rows[0]['qty_2']]);
 
         $this->actingAs($admin, 'admin')->get(route('admin.reports.distributor-forecast.export', ['year' => 2026]))->assertOk()->assertDownload();
     }

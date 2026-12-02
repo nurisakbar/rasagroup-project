@@ -189,7 +189,7 @@ Route::prefix('buyer')->name('buyer.')->middleware(['auth', 'wa.verified', \App\
     // Data sales milik distributor
     Route::resource('sales', App\Http\Controllers\Buyer\DistributorSalesController::class)->except(['show']);
 
-    // Forecast kebutuhan distributor per outlet rekrutan
+    // Forecast kebutuhan distributor per produk & bulan
     Route::get('/forecast', [App\Http\Controllers\Buyer\DistributorForecastController::class, 'index'])->name('forecast.index');
     Route::post('/forecast/lines', [App\Http\Controllers\Buyer\DistributorForecastController::class, 'store'])->name('forecast.store');
     Route::put('/forecast', [App\Http\Controllers\Buyer\DistributorForecastController::class, 'update'])->name('forecast.update');
@@ -278,8 +278,9 @@ Route::prefix('admin')->name('admin.')->group(function () {
         // Information Channels Management
         Route::resource('information-channels', App\Http\Controllers\Admin\InformationChannelController::class);
 
-        // Discount Tiers Management
-        Route::resource('discount-tiers', App\Http\Controllers\Admin\DiscountTierController::class)->except(['show']);
+        // Discount Tiers Management (Pengaturan Diskon Reseller, Subdist, Outlet Distributor & Outlet Hub)
+        Route::put('discount-tiers/bulk-update', [App\Http\Controllers\Admin\DiscountTierController::class, 'bulkUpdate'])->name('discount-tiers.bulk-update');
+        Route::resource('discount-tiers', App\Http\Controllers\Admin\DiscountTierController::class)->except(['show', 'create', 'edit']);
         Route::get('/bonus-rules/search-products', [App\Http\Controllers\Admin\BonusRuleController::class, 'searchProducts'])->name('bonus-rules.search-products');
         Route::resource('bonus-rules', App\Http\Controllers\Admin\BonusRuleController::class)->except(['show']);
 

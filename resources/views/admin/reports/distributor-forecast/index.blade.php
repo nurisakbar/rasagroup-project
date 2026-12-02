@@ -2,7 +2,7 @@
 
 @section('title', 'Forecast Distributor')
 @section('page-title', 'Forecast Distributor')
-@section('page-description', 'Perkiraan kebutuhan distributor per outlet rekrutan dan produk (satuan botol/pcs)')
+@section('page-description', 'Perkiraan kebutuhan distributor per produk dan bulan (satuan botol/pcs)')
 
 @section('breadcrumb')
     <li><a href="{{ route('admin.dashboard') }}"><i class="fa fa-dashboard"></i> Dashboard</a></li>
@@ -83,7 +83,6 @@
                     <tr>
                         <th>No</th>
                         <th>Distributor</th>
-                        <th>Customer Name</th>
                         <th>Item Number</th>
                         <th>Description</th>
                         <th>Brand</th>
@@ -120,7 +119,6 @@
             columns: [
                 {data: 'DT_RowIndex', searchable: false},
                 {data: 'distributor'},
-                {data: 'customer'},
                 {data: 'item_number'},
                 {data: 'description'},
                 {data: 'brand'},

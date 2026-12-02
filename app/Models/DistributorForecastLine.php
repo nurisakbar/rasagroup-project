@@ -7,7 +7,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * Satu baris forecast: outlet rekrutan × produk, jumlah per bulan (qty_1..qty_12, satuan botol/pcs).
+ * Satu baris forecast: produk × jumlah per bulan (qty_1..qty_12, satuan botol/pcs)
+ * untuk kebutuhan langsung satu distributor pada satu tahun.
  */
 class DistributorForecastLine extends Model
 {
