@@ -278,9 +278,13 @@ Route::prefix('admin')->name('admin.')->group(function () {
         // Information Channels Management
         Route::resource('information-channels', App\Http\Controllers\Admin\InformationChannelController::class);
 
-        // Discount Tiers Management (Pengaturan Diskon Reseller, Subdist, Outlet Distributor & Outlet Hub)
+        // Discount Tiers Management (Pengaturan Diskon Outlet Hub, Subdist Hub, Outlet Distributor, Subdist Distributor & Reseller)
+        Route::get('discount-tiers', [App\Http\Controllers\Admin\DiscountTierController::class, 'index'])->name('discount-tiers.index');
         Route::put('discount-tiers/bulk-update', [App\Http\Controllers\Admin\DiscountTierController::class, 'bulkUpdate'])->name('discount-tiers.bulk-update');
-        Route::resource('discount-tiers', App\Http\Controllers\Admin\DiscountTierController::class)->except(['show', 'create', 'edit']);
+        Route::post('discount-tiers', [App\Http\Controllers\Admin\DiscountTierController::class, 'store'])->name('discount-tiers.store');
+        Route::get('discount-tiers/{customerType}', [App\Http\Controllers\Admin\DiscountTierController::class, 'show'])->name('discount-tiers.show');
+        Route::put('discount-tiers/{discountTier}', [App\Http\Controllers\Admin\DiscountTierController::class, 'update'])->name('discount-tiers.update');
+        Route::delete('discount-tiers/{discountTier}', [App\Http\Controllers\Admin\DiscountTierController::class, 'destroy'])->name('discount-tiers.destroy');
         Route::get('/bonus-rules/search-products', [App\Http\Controllers\Admin\BonusRuleController::class, 'searchProducts'])->name('bonus-rules.search-products');
         Route::resource('bonus-rules', App\Http\Controllers\Admin\BonusRuleController::class)->except(['show']);
 

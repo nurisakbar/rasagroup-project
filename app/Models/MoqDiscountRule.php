@@ -8,43 +8,51 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Aturan diskon MOQ dinamis per tipe customer (reseller, subdist, outlet_distributor, outlet_hub).
+ * Aturan diskon MOQ dinamis per tipe customer:
+ * outlet_hub, subdist_hub, outlet_distributor, subdist_distributor, reseller.
  */
 class MoqDiscountRule extends Model
 {
-    public const TYPE_RESELLER = 'reseller';
+    public const TYPE_OUTLET_HUB = 'outlet_hub';
 
-    public const TYPE_SUBDIST = 'subdist';
+    public const TYPE_SUBDIST_HUB = 'subdist_hub';
 
     public const TYPE_OUTLET_DISTRIBUTOR = 'outlet_distributor';
 
-    public const TYPE_OUTLET_HUB = 'outlet_hub';
+    public const TYPE_SUBDIST_DISTRIBUTOR = 'subdist_distributor';
 
-    public const CACHE_KEY = 'moq_discount_rules.active.v1';
+    public const TYPE_RESELLER = 'reseller';
+
+    public const CACHE_KEY = 'moq_discount_rules.active.v3';
 
     /** @var array<string, array{label: string, description: string}> */
     public const CUSTOMER_TYPES = [
-        self::TYPE_RESELLER => [
-            'label' => 'Reseller',
-            'description' => 'User bertanda Reseller. Berlaku otomatis tanpa kode sales (umumnya MOQ 0 karton).',
-        ],
-        self::TYPE_SUBDIST => [
-            'label' => 'Subdist',
-            'description' => 'User role Subdist (non-reseller). Berlaku otomatis tanpa kode sales sesuai batas minimal karton per grup.',
-        ],
-        self::TYPE_OUTLET_DISTRIBUTOR => [
-            'label' => 'Outlet dari Distributor',
-            'description' => 'Outlet / Ecom yang berbelanja menggunakan kode sales milik Distributor.',
-        ],
         self::TYPE_OUTLET_HUB => [
             'label' => 'Outlet Hub',
             'description' => 'Outlet / Ecom yang berbelanja menggunakan kode sales Rasa / Hub.',
+        ],
+        self::TYPE_SUBDIST_HUB => [
+            'label' => 'Subdist Hub',
+            'description' => 'Subdist (non-reseller) yang terdaftar di jalur Hub / Sales Rasa.',
+        ],
+        self::TYPE_OUTLET_DISTRIBUTOR => [
+            'label' => 'Outlet Distributor',
+            'description' => 'Outlet / Ecom yang berbelanja menggunakan kode sales milik Distributor.',
+        ],
+        self::TYPE_SUBDIST_DISTRIBUTOR => [
+            'label' => 'Subdist Distributor',
+            'description' => 'Subdist (non-reseller) yang direkrut / menggunakan kode sales milik Distributor.',
+        ],
+        self::TYPE_RESELLER => [
+            'label' => 'Reseller',
+            'description' => 'User bertanda Reseller. Berlaku otomatis tanpa kode sales (umumnya MOQ 0 karton).',
         ],
     ];
 
     protected $fillable = [
         'customer_type',
         'min_cartons',
+        'max_cartons',
         'dripp_syrup_sauce_percent',
         'dripp_others_percent',
         'multibev_syrup_percent',
@@ -54,6 +62,7 @@ class MoqDiscountRule extends Model
 
     protected $casts = [
         'min_cartons' => 'integer',
+        'max_cartons' => 'integer',
         'dripp_syrup_sauce_percent' => 'float',
         'dripp_others_percent' => 'float',
         'multibev_syrup_percent' => 'float',
@@ -100,6 +109,7 @@ class MoqDiscountRule extends Model
                 foreach ($rows as $row) {
                     $grouped[$row->customer_type][] = [
                         'min_cartons' => (int) $row->min_cartons,
+                        'max_cartons' => $row->max_cartons !== null ? (int) $row->max_cartons : null,
                         'dripp_syrup_sauce_percent' => (float) $row->dripp_syrup_sauce_percent,
                         'dripp_others_percent' => (float) $row->dripp_others_percent,
                         'multibev_syrup_percent' => (float) $row->multibev_syrup_percent,
@@ -115,16 +125,18 @@ class MoqDiscountRule extends Model
     }
 
     /**
-     * Ambil tier tertinggi yang memenuhi min_cartons <= $cartons untuk tipe customer tertentu.
+     * Ambil tier aktif yang memenuhi min_cartons <= $cartons <= max_cartons (max_cartons null = tanpa batas atas).
      *
-     * @return array{min_cartons: int, dripp_syrup_sauce_percent: float, dripp_others_percent: float, multibev_syrup_percent: float, multibev_others_percent: float}|null
+     * @return array{min_cartons: int, max_cartons: ?int, dripp_syrup_sauce_percent: float, dripp_others_percent: float, multibev_syrup_percent: float, multibev_others_percent: float}|null
      */
     public static function matchTier(string $customerType, int $cartons): ?array
     {
         $rules = self::activeGroupedByType()[$customerType] ?? [];
         $matched = null;
         foreach ($rules as $rule) {
-            if ($cartons >= $rule['min_cartons']) {
+            $withinMin = $cartons >= $rule['min_cartons'];
+            $withinMax = $rule['max_cartons'] === null || $cartons <= $rule['max_cartons'];
+            if ($withinMin && $withinMax) {
                 $matched = $rule;
             }
         }
@@ -173,21 +185,24 @@ class MoqDiscountRule extends Model
     public static function fallbackDefaults(): array
     {
         $outletTiers = [
-            ['min_cartons' => 1, 'dripp_syrup_sauce_percent' => 2.5, 'dripp_others_percent' => 2.0, 'multibev_syrup_percent' => 2.5, 'multibev_others_percent' => 2.0],
-            ['min_cartons' => 3, 'dripp_syrup_sauce_percent' => 5.0, 'dripp_others_percent' => 4.0, 'multibev_syrup_percent' => 5.0, 'multibev_others_percent' => 4.0],
-            ['min_cartons' => 9, 'dripp_syrup_sauce_percent' => 7.5, 'dripp_others_percent' => 5.0, 'multibev_syrup_percent' => 7.5, 'multibev_others_percent' => 5.0],
-            ['min_cartons' => 19, 'dripp_syrup_sauce_percent' => 10.0, 'dripp_others_percent' => 6.0, 'multibev_syrup_percent' => 10.0, 'multibev_others_percent' => 6.0],
+            ['min_cartons' => 1, 'max_cartons' => 2, 'dripp_syrup_sauce_percent' => 2.5, 'dripp_others_percent' => 2.0, 'multibev_syrup_percent' => 2.5, 'multibev_others_percent' => 2.0],
+            ['min_cartons' => 3, 'max_cartons' => 8, 'dripp_syrup_sauce_percent' => 5.0, 'dripp_others_percent' => 4.0, 'multibev_syrup_percent' => 5.0, 'multibev_others_percent' => 4.0],
+            ['min_cartons' => 9, 'max_cartons' => 18, 'dripp_syrup_sauce_percent' => 7.5, 'dripp_others_percent' => 5.0, 'multibev_syrup_percent' => 7.5, 'multibev_others_percent' => 5.0],
+            ['min_cartons' => 19, 'max_cartons' => null, 'dripp_syrup_sauce_percent' => 10.0, 'dripp_others_percent' => 6.0, 'multibev_syrup_percent' => 10.0, 'multibev_others_percent' => 6.0],
+        ];
+
+        $subdistTiers = [
+            ['min_cartons' => 51, 'max_cartons' => null, 'dripp_syrup_sauce_percent' => 15.0, 'dripp_others_percent' => 8.0, 'multibev_syrup_percent' => 10.0, 'multibev_others_percent' => 7.0],
         ];
 
         return [
-            self::TYPE_RESELLER => [
-                ['min_cartons' => 0, 'dripp_syrup_sauce_percent' => 15.0, 'dripp_others_percent' => 8.0, 'multibev_syrup_percent' => 10.0, 'multibev_others_percent' => 7.0],
-            ],
-            self::TYPE_SUBDIST => [
-                ['min_cartons' => 51, 'dripp_syrup_sauce_percent' => 15.0, 'dripp_others_percent' => 8.0, 'multibev_syrup_percent' => 10.0, 'multibev_others_percent' => 7.0],
-            ],
-            self::TYPE_OUTLET_DISTRIBUTOR => $outletTiers,
             self::TYPE_OUTLET_HUB => $outletTiers,
+            self::TYPE_SUBDIST_HUB => $subdistTiers,
+            self::TYPE_OUTLET_DISTRIBUTOR => $outletTiers,
+            self::TYPE_SUBDIST_DISTRIBUTOR => $subdistTiers,
+            self::TYPE_RESELLER => [
+                ['min_cartons' => 0, 'max_cartons' => null, 'dripp_syrup_sauce_percent' => 15.0, 'dripp_others_percent' => 8.0, 'multibev_syrup_percent' => 10.0, 'multibev_others_percent' => 7.0],
+            ],
         ];
     }
 }

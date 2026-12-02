@@ -119,7 +119,8 @@ class DiscountService
     /**
      * Tentukan tipe customer untuk lookup aturan diskon dinamis:
      * - reseller: user bertanda is_reseller = true
-     * - subdist: user role subdist (non-reseller)
+     * - subdist_distributor: user role subdist (non-reseller) dengan kode sales milik Distributor
+     * - subdist_hub: user role subdist (non-reseller) di jalur Hub / Sales Rasa
      * - outlet_distributor: outlet / ecom dengan kode sales milik Distributor
      * - outlet_hub: outlet / ecom dengan kode sales Rasa / Hub
      */
@@ -129,16 +130,18 @@ class DiscountService
             return MoqDiscountRule::TYPE_RESELLER;
         }
 
-        if ($user->isSubdist()) {
-            return MoqDiscountRule::TYPE_SUBDIST;
-        }
-
         $code = trim((string) ($salesCode ?? $user->sales_code ?? ''));
-        if ($code !== '' && User::isDistributorSalesCode($code)) {
-            return MoqDiscountRule::TYPE_OUTLET_DISTRIBUTOR;
+        $isDistributorChannel = $code !== '' && User::isDistributorSalesCode($code);
+
+        if ($user->isSubdist()) {
+            return $isDistributorChannel
+                ? MoqDiscountRule::TYPE_SUBDIST_DISTRIBUTOR
+                : MoqDiscountRule::TYPE_SUBDIST_HUB;
         }
 
-        return MoqDiscountRule::TYPE_OUTLET_HUB;
+        return $isDistributorChannel
+            ? MoqDiscountRule::TYPE_OUTLET_DISTRIBUTOR
+            : MoqDiscountRule::TYPE_OUTLET_HUB;
     }
 
     /**
@@ -171,7 +174,8 @@ class DiscountService
             return [];
         }
 
-        $lowestRule = MoqDiscountRule::lowestTier(MoqDiscountRule::TYPE_SUBDIST);
+        $subdistType = $this->resolveCustomerType($user);
+        $lowestRule = MoqDiscountRule::lowestTier($subdistType);
         if (! $lowestRule || $lowestRule['min_cartons'] <= 0) {
             return [];
         }
