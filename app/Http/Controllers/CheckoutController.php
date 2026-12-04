@@ -1938,7 +1938,10 @@ class CheckoutController extends Controller
             $serviceCode ?? 'all'
         );
 
-        if (\Illuminate\Support\Facades\Cache::has($cacheKey)) {
+        // Quotation Lalamove berumur pendek: selalu ambil tarif segar, jangan dari cache.
+        $useCache = $expedition->code !== 'lalamove';
+
+        if ($useCache && \Illuminate\Support\Facades\Cache::has($cacheKey)) {
             return \Illuminate\Support\Facades\Cache::get($cacheKey);
         }
 
@@ -1960,7 +1963,7 @@ class CheckoutController extends Controller
             $options
         );
 
-        if ($result && !empty($result['data'])) {
+        if ($useCache && $result && !empty($result['data'])) {
             \Illuminate\Support\Facades\Cache::put($cacheKey, $result, now()->addMinutes(10));
         }
 
