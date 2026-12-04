@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Jobs\CreateShipmentBooking;
+use App\Jobs\FetchLalamoveOrderDetails;
 use App\Models\Order;
 use App\Notifications\Orders\OrderShippedNotification;
 use Illuminate\Http\JsonResponse;
@@ -240,6 +241,11 @@ class LalamoveWebhookController extends Controller
 
         $updates['lalamove_tracking'] = $tracking;
         $order->update($updates);
+
+        // POD / status per stop tidak ada di payload webhook; ambil dari detail order Lalamove.
+        if (in_array($normalized, ['PICKED_UP', 'COMPLETED', 'DELIVERED'], true)) {
+            FetchLalamoveOrderDetails::dispatch($order)->delay(now()->addSeconds(5));
+        }
 
         if ($rebook) {
             // Order id lama sudah tidak berlaku; kosongkan agar booking baru memakai referensi baru (-B02, -B03, ...).

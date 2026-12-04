@@ -737,6 +737,24 @@ class OrderController extends Controller
         }
     }
 
+    public function cancelLalamove(Order $order)
+    {
+        $this->authorizeWarehouseOrder($order);
+
+        $result = app(\App\Services\LalamoveOrderService::class)->cancel($order->loadMissing('expedition'));
+
+        return back()->with($result['ok'] ? 'success' : 'error', $result['message']);
+    }
+
+    public function syncLalamove(Order $order)
+    {
+        $this->authorizeWarehouseOrder($order);
+
+        $ok = app(\App\Services\LalamoveOrderService::class)->syncDetails($order->loadMissing('expedition'));
+
+        return back()->with($ok ? 'success' : 'error', $ok ? 'Detail order Lalamove (POD per stop) diperbarui.' : 'Gagal mengambil detail order Lalamove.');
+    }
+
     public function resetEkspedisikuBooking(Order $order)
     {
         $this->authorizeWarehouseOrder($order);

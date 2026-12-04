@@ -348,6 +348,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/orders/{order}/track', [App\Http\Controllers\Admin\OrderController::class, 'trackOrder'])->name('orders.track');
         Route::post('/orders/{order}/ekspedisiku-booking', [App\Http\Controllers\Admin\OrderController::class, 'createEkspedisikuBooking'])->name('orders.ekspedisiku-booking');
         Route::post('/orders/{order}/ekspedisiku-reset-booking', [App\Http\Controllers\Admin\OrderController::class, 'resetEkspedisikuBooking'])->name('orders.ekspedisiku-reset-booking');
+        Route::post('/orders/{order}/lalamove/cancel', [App\Http\Controllers\Admin\OrderController::class, 'cancelLalamove'])->name('orders.lalamove-cancel');
+        Route::post('/orders/{order}/lalamove/sync', [App\Http\Controllers\Admin\OrderController::class, 'syncLalamove'])->name('orders.lalamove-sync');
         Route::post('/orders/{order}/request-pickup', [App\Http\Controllers\Admin\OrderController::class, 'requestPickup'])->name('orders.request-pickup');
         Route::post('/orders/{order}/cancel-pickup', [App\Http\Controllers\Admin\OrderController::class, 'cancelPickup'])->name('orders.cancel-pickup');
         Route::post('/orders/{order}/sync-qad', [App\Http\Controllers\Admin\OrderController::class, 'syncQad'])->name('orders.sync-qad');
@@ -490,6 +492,8 @@ Route::prefix('warehouse')->name('warehouse.')->group(function () {
         Route::get('/orders/{order}/invoice', [App\Http\Controllers\Warehouse\OrderController::class, 'downloadInvoice'])->name('orders.invoice');
         Route::post('/orders/{order}/ekspedisiku-booking', [App\Http\Controllers\Warehouse\OrderController::class, 'createEkspedisikuBooking'])->name('orders.ekspedisiku-booking');
         Route::post('/orders/{order}/ekspedisiku-reset-booking', [App\Http\Controllers\Warehouse\OrderController::class, 'resetEkspedisikuBooking'])->name('orders.ekspedisiku-reset-booking');
+        Route::post('/orders/{order}/lalamove/cancel', [App\Http\Controllers\Warehouse\OrderController::class, 'cancelLalamove'])->name('orders.lalamove-cancel');
+        Route::post('/orders/{order}/lalamove/sync', [App\Http\Controllers\Warehouse\OrderController::class, 'syncLalamove'])->name('orders.lalamove-sync');
         Route::post('/orders/{order}/request-pickup', [App\Http\Controllers\Warehouse\OrderController::class, 'requestPickup'])->name('orders.request-pickup');
         Route::post('/orders/{order}/cancel-pickup', [App\Http\Controllers\Warehouse\OrderController::class, 'cancelPickup'])->name('orders.cancel-pickup');
         Route::post('/orders/{order}/sync-qad', [App\Http\Controllers\Warehouse\OrderController::class, 'syncQad'])->name('orders.sync-qad');
