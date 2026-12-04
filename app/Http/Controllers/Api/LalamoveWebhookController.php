@@ -174,7 +174,7 @@ class LalamoveWebhookController extends Controller
         // Status per stop & bukti pengiriman (POD).
         $stops = $request->input('data.order.stops') ?? $request->input('data.stops');
         if (is_array($stops)) {
-            $tracking['stops'] = collect($stops)->filter('is_array')->map(fn ($stop) => array_filter([
+            $tracking['stops'] = collect($stops)->filter(fn ($stop) => is_array($stop))->map(fn ($stop) => array_filter([
                 'stop_id' => $stop['stopId'] ?? null,
                 'name' => $stop['name'] ?? null,
                 'address' => $stop['address'] ?? null,

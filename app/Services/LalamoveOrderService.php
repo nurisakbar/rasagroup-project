@@ -138,7 +138,7 @@ class LalamoveOrderService
         $data = $result['data'];
         $tracking = is_array($order->lalamove_tracking) ? $order->lalamove_tracking : [];
 
-        $tracking['stops'] = collect($data['stops'] ?? [])->filter('is_array')->map(fn ($stop, $i) => array_filter([
+        $tracking['stops'] = collect($data['stops'] ?? [])->filter(fn ($stop) => is_array($stop))->map(fn ($stop, $i) => array_filter([
             'stop_id' => $stop['stopId'] ?? null,
             'sequence' => $i,
             'name' => $stop['name'] ?? null,
