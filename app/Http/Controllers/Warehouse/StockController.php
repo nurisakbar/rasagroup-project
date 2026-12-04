@@ -60,6 +60,7 @@ class StockController extends Controller
                 $seen[$key] = true;
 
                 foreach ($qadBatches[$code] ?? $qadBatches[$key] ?? [] as $row) {
+                    $row['_item_code'] = $code;
                     $batches[] = $row;
                 }
             }
