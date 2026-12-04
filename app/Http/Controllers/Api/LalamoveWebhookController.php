@@ -49,9 +49,14 @@ class LalamoveWebhookController extends Controller
         }
 
         // Event yang sama bisa dikirim ulang oleh Lalamove: abaikan duplikat.
+        // eventId dipakai bersama oleh beberapa jenis event (mis. ORDER_STATUS_CHANGED & DRIVER_ASSIGNED),
+        // jadi kunci dedup harus memuat eventType (+ status) agar event driver tidak ikut terbuang.
         $eventId = $request->input('eventId');
-        if (is_string($eventId) && $eventId !== '' && ! Cache::add('lalamove_event:'.$eventId, true, now()->addDay())) {
-            return response()->json(['success' => true]);
+        if (is_string($eventId) && $eventId !== '') {
+            $dedupKey = 'lalamove_event:'.$eventId.':'.$eventType.':'.(string) $request->input('data.order.status', '');
+            if (! Cache::add($dedupKey, true, now()->addDay())) {
+                return response()->json(['success' => true]);
+            }
         }
 
         // Saldo wallet tidak terkait order.
@@ -110,7 +115,13 @@ class LalamoveWebhookController extends Controller
             return false;
         }
 
-        $body = json_encode($request->input('data'), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        // Pakai body mentah: middleware Laravel mengubah "" menjadi null sehingga re-encode $request->input('data')
+        // tidak identik dengan yang ditandatangani Lalamove.
+        $rawPayload = json_decode($request->getContent());
+        if (! is_object($rawPayload) || ! property_exists($rawPayload, 'data')) {
+            return false;
+        }
+        $body = json_encode($rawPayload->data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         $raw = $timestamp."\r\nPOST\r\n/".ltrim($request->path(), '/')."\r\n\r\n".$body;
         $expected = hash_hmac('sha256', $raw, $secret);
 
