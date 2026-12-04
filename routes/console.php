@@ -16,3 +16,4 @@ Schedule::job(new RetryFailedQadSalesOrdersJob)->everyFiveMinutes()->withoutOver
 Schedule::job(new RetryFailedWmsSalesOrdersJob)->everyFiveMinutes()->withoutOverlapping();
 Schedule::job(new SyncDistributorArBalanceJob)->dailyAt('05:00')->timezone('Asia/Jakarta')->withoutOverlapping();
 Schedule::command('orders:cancel-unpaid')->everyFiveMinutes()->withoutOverlapping();
+Schedule::command('orders:reconcile-cancelled-qris')->everyTenMinutes()->withoutOverlapping();

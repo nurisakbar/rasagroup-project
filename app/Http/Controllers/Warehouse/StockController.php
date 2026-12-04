@@ -47,10 +47,22 @@ class StockController extends Controller
             : [];
 
         $stocks->transform(function (WarehouseStock $stock) use ($qadBatches) {
-            $code = trim((string) ($stock->product?->code ?? ''));
-            $batches = $qadBatches[$code]
-                ?? $qadBatches[strtoupper($code)]
-                ?? [];
+            // Gabungkan batch dari kode utama + kode alternatif produk (sama seperti halaman admin hub),
+            // karena stok QAD bisa tercatat di salah satu kode alternatif.
+            $batches = [];
+            $seen = [];
+            foreach ($stock->product?->getAllCodes() ?? [] as $code) {
+                $code = trim((string) $code);
+                $key = strtoupper($code);
+                if ($code === '' || isset($seen[$key])) {
+                    continue;
+                }
+                $seen[$key] = true;
+
+                foreach ($qadBatches[$code] ?? $qadBatches[$key] ?? [] as $row) {
+                    $batches[] = $row;
+                }
+            }
             $stock->setAttribute('qad_batches', $batches);
             $stock->setAttribute('qad_qty', (int) array_sum(array_map(
                 fn ($row) => (int) ($row['qty'] ?? 0),

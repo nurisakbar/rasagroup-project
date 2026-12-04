@@ -126,7 +126,11 @@ class FaspayWebhookController extends Controller
                             \App\Jobs\SendSalesOrderToWmsJob::dispatch($order);
                         }
 
-                        if ($order->order_status === 'pending') {
+                        // 'cancelled' = dibayar setelah dibatalkan otomatis; aktifkan lagi tanpa cek stok/batch.
+                        if (in_array($order->order_status, ['pending', 'cancelled'], true)) {
+                            if ($order->order_status === 'cancelled') {
+                                Log::warning('Faspay webhook: late payment on cancelled order, reactivating', ['order_id' => $order->id, 'order_number' => $order->order_number]);
+                            }
                             $order->update(['order_status' => 'processing']);
                         }
 
