@@ -189,7 +189,7 @@ Route::prefix('buyer')->name('buyer.')->middleware(['auth', 'wa.verified', \App\
     // Data sales milik distributor
     Route::resource('sales', App\Http\Controllers\Buyer\DistributorSalesController::class)->except(['show']);
 
-    // Forecast kebutuhan distributor per outlet rekrutan
+    // Forecast kebutuhan distributor per produk & bulan
     Route::get('/forecast', [App\Http\Controllers\Buyer\DistributorForecastController::class, 'index'])->name('forecast.index');
     Route::post('/forecast/lines', [App\Http\Controllers\Buyer\DistributorForecastController::class, 'store'])->name('forecast.store');
     Route::put('/forecast', [App\Http\Controllers\Buyer\DistributorForecastController::class, 'update'])->name('forecast.update');
@@ -278,8 +278,13 @@ Route::prefix('admin')->name('admin.')->group(function () {
         // Information Channels Management
         Route::resource('information-channels', App\Http\Controllers\Admin\InformationChannelController::class);
 
-        // Discount Tiers Management
-        Route::resource('discount-tiers', App\Http\Controllers\Admin\DiscountTierController::class)->except(['show']);
+        // Discount Tiers Management (Pengaturan Diskon Outlet Hub, Subdist Hub, Outlet Distributor, Subdist Distributor & Reseller)
+        Route::get('discount-tiers', [App\Http\Controllers\Admin\DiscountTierController::class, 'index'])->name('discount-tiers.index');
+        Route::put('discount-tiers/bulk-update', [App\Http\Controllers\Admin\DiscountTierController::class, 'bulkUpdate'])->name('discount-tiers.bulk-update');
+        Route::post('discount-tiers', [App\Http\Controllers\Admin\DiscountTierController::class, 'store'])->name('discount-tiers.store');
+        Route::get('discount-tiers/{customerType}', [App\Http\Controllers\Admin\DiscountTierController::class, 'show'])->name('discount-tiers.show');
+        Route::put('discount-tiers/{discountTier}', [App\Http\Controllers\Admin\DiscountTierController::class, 'update'])->name('discount-tiers.update');
+        Route::delete('discount-tiers/{discountTier}', [App\Http\Controllers\Admin\DiscountTierController::class, 'destroy'])->name('discount-tiers.destroy');
         Route::get('/bonus-rules/search-products', [App\Http\Controllers\Admin\BonusRuleController::class, 'searchProducts'])->name('bonus-rules.search-products');
         Route::resource('bonus-rules', App\Http\Controllers\Admin\BonusRuleController::class)->except(['show']);
 
@@ -343,6 +348,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/orders/{order}/track', [App\Http\Controllers\Admin\OrderController::class, 'trackOrder'])->name('orders.track');
         Route::post('/orders/{order}/ekspedisiku-booking', [App\Http\Controllers\Admin\OrderController::class, 'createEkspedisikuBooking'])->name('orders.ekspedisiku-booking');
         Route::post('/orders/{order}/ekspedisiku-reset-booking', [App\Http\Controllers\Admin\OrderController::class, 'resetEkspedisikuBooking'])->name('orders.ekspedisiku-reset-booking');
+        Route::post('/orders/{order}/lalamove/cancel', [App\Http\Controllers\Admin\OrderController::class, 'cancelLalamove'])->name('orders.lalamove-cancel');
+        Route::post('/orders/{order}/lalamove/sync', [App\Http\Controllers\Admin\OrderController::class, 'syncLalamove'])->name('orders.lalamove-sync');
         Route::post('/orders/{order}/request-pickup', [App\Http\Controllers\Admin\OrderController::class, 'requestPickup'])->name('orders.request-pickup');
         Route::post('/orders/{order}/cancel-pickup', [App\Http\Controllers\Admin\OrderController::class, 'cancelPickup'])->name('orders.cancel-pickup');
         Route::post('/orders/{order}/sync-qad', [App\Http\Controllers\Admin\OrderController::class, 'syncQad'])->name('orders.sync-qad');
@@ -485,6 +492,8 @@ Route::prefix('warehouse')->name('warehouse.')->group(function () {
         Route::get('/orders/{order}/invoice', [App\Http\Controllers\Warehouse\OrderController::class, 'downloadInvoice'])->name('orders.invoice');
         Route::post('/orders/{order}/ekspedisiku-booking', [App\Http\Controllers\Warehouse\OrderController::class, 'createEkspedisikuBooking'])->name('orders.ekspedisiku-booking');
         Route::post('/orders/{order}/ekspedisiku-reset-booking', [App\Http\Controllers\Warehouse\OrderController::class, 'resetEkspedisikuBooking'])->name('orders.ekspedisiku-reset-booking');
+        Route::post('/orders/{order}/lalamove/cancel', [App\Http\Controllers\Warehouse\OrderController::class, 'cancelLalamove'])->name('orders.lalamove-cancel');
+        Route::post('/orders/{order}/lalamove/sync', [App\Http\Controllers\Warehouse\OrderController::class, 'syncLalamove'])->name('orders.lalamove-sync');
         Route::post('/orders/{order}/request-pickup', [App\Http\Controllers\Warehouse\OrderController::class, 'requestPickup'])->name('orders.request-pickup');
         Route::post('/orders/{order}/cancel-pickup', [App\Http\Controllers\Warehouse\OrderController::class, 'cancelPickup'])->name('orders.cancel-pickup');
         Route::post('/orders/{order}/sync-qad', [App\Http\Controllers\Warehouse\OrderController::class, 'syncQad'])->name('orders.sync-qad');

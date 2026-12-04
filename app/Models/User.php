@@ -204,6 +204,22 @@ class User extends Authenticatable implements MustVerifyEmail
     }
 
     /**
+     * Apakah kode sales ini merupakan kode sales milik Distributor (bukan sales Rasa / Hub).
+     */
+    public static function isDistributorSalesCode(?string $code): bool
+    {
+        $code = trim((string) $code);
+
+        if ($code === '') {
+            return false;
+        }
+
+        return static::where('role', self::ROLE_DISTRIBUTOR)
+            ->where('distributor_sales_code', $code)
+            ->exists();
+    }
+
+    /**
      * Pilihan atribusi untuk form/filter admin: daftar Sales lalu Distributor.
      *
      * @return \Illuminate\Support\Collection<int, object{name: string, sales_code: string}>

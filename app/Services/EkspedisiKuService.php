@@ -562,6 +562,68 @@ class EkspedisiKuService
     }
 
     /**
+     * Detail order Lalamove (status, driver, stop + POD) lewat middleware EkspedisiKu.
+     *
+     * @return array|null Respons EkspedisiKu ({success, message, data, error}); null jika gagal terhubung.
+     */
+    public function getLalamoveOrder(string $lalamoveOrderId): ?array
+    {
+        try {
+            $response = Http::timeout(20)->withToken($this->token)
+                ->acceptJson()
+                ->get("{$this->baseUrl}/lalamove/orders/".rawurlencode($lalamoveOrderId));
+
+            if ($response->failed()) {
+                Log::warning('EkspedisiKuService: getLalamoveOrder failed', [
+                    'lalamove_order_id' => $lalamoveOrderId,
+                    'status' => $response->status(),
+                    'response' => $response->json(),
+                ]);
+            }
+
+            return $response->json();
+        } catch (\Exception $e) {
+            Log::error('EkspedisiKuService: getLalamoveOrder error', [
+                'lalamove_order_id' => $lalamoveOrderId,
+                'message' => $e->getMessage(),
+            ]);
+
+            return null;
+        }
+    }
+
+    /**
+     * Batalkan order Lalamove (DELETE /v3/orders/{id} di sisi Lalamove).
+     *
+     * @return array|null Respons EkspedisiKu ({success, message, data, error}); null jika gagal terhubung.
+     */
+    public function cancelLalamoveOrder(string $lalamoveOrderId): ?array
+    {
+        try {
+            Log::info('EkspedisiKuService: Cancelling Lalamove order', ['lalamove_order_id' => $lalamoveOrderId]);
+
+            $response = Http::timeout(20)->withToken($this->token)
+                ->acceptJson()
+                ->post("{$this->baseUrl}/lalamove/orders/".rawurlencode($lalamoveOrderId).'/cancel');
+
+            Log::info('EkspedisiKuService: Cancel Lalamove order response', [
+                'lalamove_order_id' => $lalamoveOrderId,
+                'status' => $response->status(),
+                'response' => $response->json(),
+            ]);
+
+            return $response->json();
+        } catch (\Exception $e) {
+            Log::error('EkspedisiKuService: cancelLalamoveOrder error', [
+                'lalamove_order_id' => $lalamoveOrderId,
+                'message' => $e->getMessage(),
+            ]);
+
+            return null;
+        }
+    }
+
+    /**
      * Get list of available couriers
      */
     public function getCouriers()
