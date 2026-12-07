@@ -805,9 +805,6 @@
                                              @if(filled($sourceWarehouse->phone))
                                                  <p class="font-xs mb-5"><i class="fi-rs-phone-call mr-5"></i>{{ $sourceWarehouse->phone }}</p>
                                              @endif
-                                             @if(filled($sourceWarehouse->latitude) && filled($sourceWarehouse->longitude))
-                                                 <a href="https://www.google.com/maps?q={{ $sourceWarehouse->latitude }},{{ $sourceWarehouse->longitude }}" target="_blank" rel="noopener" class="font-xs" style="color: #6A1B1B; font-weight: 700;">Lihat di peta</a>
-                                             @endif
                                          </div>
                                      @endif
                                  </div>
@@ -844,6 +841,27 @@
                     
                     <div class="divider-2 mb-20"></div>
                     
+                    <style>
+                        #agreeTerms.form-check-input {
+                            width: 22px;
+                            height: 22px;
+                            min-height: 0;
+                            padding: 0;
+                            margin-top: 0;
+                            border: 2px solid #6A1B1B;
+                            border-radius: 5px;
+                            background-color: #fff;
+                            box-shadow: 0 0 0 3px rgba(106, 27, 27, 0.15);
+                            cursor: pointer;
+                        }
+                        #agreeTerms.form-check-input:checked {
+                            background-color: #6A1B1B;
+                        }
+                        #agreeTerms + .form-check-label {
+                            padding-left: 8px;
+                            cursor: pointer;
+                        }
+                    </style>
                     <div class="form-check mt-30 mb-15">
                         <input class="form-check-input" type="checkbox" id="agreeTerms">
                         <label class="form-check-label text-muted font-xs" style="line-height: 1.5;" for="agreeTerms">

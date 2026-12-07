@@ -272,6 +272,34 @@ class OrderController extends Controller
         }
     }
 
+    public function storeReview(Request $request, Order $order)
+    {
+        if ($order->user_id !== Auth::id()) {
+            abort(403);
+        }
+
+        if ($order->order_status !== 'completed') {
+            return redirect()->route('buyer.orders.show', $order)->with('error', 'Ulasan hanya bisa diberikan setelah pesanan selesai.');
+        }
+
+        $data = $request->validate([
+            'product_id' => ['required', 'string'],
+            'rating' => ['required', 'integer', 'between:1,5'],
+            'comment' => ['nullable', 'string', 'max:1000'],
+        ], [
+            'rating.required' => 'Pilih jumlah bintang terlebih dahulu.',
+        ]);
+
+        abort_unless($order->items()->where('product_id', $data['product_id'])->exists(), 404);
+
+        \App\Models\ProductReview::updateOrCreate(
+            ['order_id' => $order->id, 'product_id' => $data['product_id']],
+            ['user_id' => Auth::id(), 'rating' => (int) $data['rating'], 'comment' => $data['comment'] ?? null]
+        );
+
+        return redirect()->route('buyer.orders.show', $order)->with('success', 'Terima kasih, ulasan Anda sudah tersimpan.');
+    }
+
     public function confirmReceipt(Order $order)
     {
         if ($order->user_id !== Auth::id()) {

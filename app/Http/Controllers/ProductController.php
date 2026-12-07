@@ -202,28 +202,11 @@ class ProductController extends Controller
             $relatedProducts = $relatedProducts->merge($moreRelated);
         }
 
-        // Generate Dummy Reviews
-        $dummyReviews = [
-            [
-                'user' => 'Andi Wijaya',
-                'rating' => 5,
-                'date' => '12 Maret 2026',
-                'comment' => 'Produk sangat berkualitas, rasa milk dates-nya sangat terasa dan autentik. Pengiriman cepat!'
-            ],
-            [
-                'user' => 'Siti Aminah',
-                'rating' => 4,
-                'date' => '05 April 2026',
-                'comment' => 'Enak buat campuran minuman di cafe saya. Pelanggan pada suka. Reorder lagi nanti.'
-            ],
-            [
-                'user' => 'Budi Santoso',
-                'rating' => 5,
-                'date' => '20 April 2026',
-                'comment' => 'Packaging aman, tidak ada bocor. Bubuknya halus dan gampang larut.'
-            ]
-        ];
-        
+        $reviews = \App\Models\ProductReview::with('user')
+            ->where('product_id', $product->id)
+            ->latest()
+            ->get();
+
         $sidebarCategories = Category::forStorefrontSidebar();
 
         return view('products.show', compact(
@@ -231,7 +214,7 @@ class ProductController extends Controller
             'selectedHubId',
             'selectedWarehouseId',
             'relatedProducts',
-            'dummyReviews',
+            'reviews',
             'sidebarCategories',
         ));
     }

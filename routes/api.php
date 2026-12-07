@@ -128,3 +128,8 @@ Route::prefix('v1/gmv')->middleware(['gmv.api.key', 'throttle:60,1'])->group(fun
     Route::get('/', [\App\Http\Controllers\Api\GmvApiController::class, 'summary'])->name('api.gmv.summary');
     Route::get('/daily', [\App\Http\Controllers\Api\GmvApiController::class, 'daily'])->name('api.gmv.daily');
 });
+
+// API laporan forecast distributor (read-only, X-API-KEY = FORECAST_API_KEY)
+Route::get('v1/forecast/distributors', [\App\Http\Controllers\Api\DistributorForecastApiController::class, 'index'])
+    ->middleware([\App\Http\Middleware\VerifyForecastApiKey::class, 'throttle:60,1'])
+    ->name('api.forecast.distributors');

@@ -34,14 +34,6 @@
                                         <a href="{{ route('buyer.orders.invoice', $order->id) }}" class="btn btn-brand rounded font-sm px-4" style="height: 42px; display: inline-flex; align-items: center; white-space: nowrap;">
                                             <i class="fi-rs-download mr-5"></i> {{ $order->isPaidOrTopApproved() ? 'Download Invoice' : 'Download Proforma Invoice' }}
                                         </a>
-                                        @if($order->canConfirmReceipt())
-                                        <form action="{{ route('buyer.orders.confirm-receipt', $order) }}" method="POST" class="d-inline" onsubmit="return confirm('Apakah Anda yakin barang/paket pesanan ini sudah diterima dengan baik?');">
-                                            @csrf
-                                            <button type="submit" class="btn btn-success rounded font-sm px-4 text-white" style="height: 42px; display: inline-flex; align-items: center; white-space: nowrap; background-color: #3bb77e; border-color: #3bb77e;">
-                                                <i class="fi-rs-check mr-5"></i> Konfirmasi Barang Diterima
-                                            </button>
-                                        </form>
-                                        @endif
                                         <span class="rounded {{ $order->buyer_status_class }} text-white font-sm fw-bold px-4" style="height: 42px; display: inline-flex; align-items: center; white-space: nowrap;">{{ $order->buyer_status_label }}</span>
                                     </div>
                                 </div>
@@ -242,6 +234,10 @@
                             </div>
                             @endif
 
+                            @if($order->order_status === 'completed')
+                                @include('buyer.orders.partials.review-form')
+                            @endif
+
                             <div class="row g-4">
                                 <!-- Order Info Card -->
                                 <div class="col-md-6">
@@ -287,7 +283,11 @@
                                                 @endif
                                             </div>
 
-                                            @if($order->isDistributorTop() && $order->payment_status !== 'paid')
+                                            @if($order->payment_proof)
+                                                @include('buyer.orders.partials.payment-proof-summary')
+                                            @endif
+
+                                            @if($order->isDistributorTop() && $order->payment_status !== 'paid' && ! $order->payment_proof)
                                                 {{-- Bayar tempo ke distributor: info jatuh tempo, rekening, unggah bukti bayar --}}
                                                 @php
                                                     $payAccounts = $order->paymentDistributor?->bankAccounts()->where('is_active', true)->get() ?? collect();
@@ -298,15 +298,9 @@
                                                         <strong>{{ $order->payment_due_at?->locale('id')->translatedFormat('d F Y') }}</strong>.
                                                     </div>
                                                     @include('partials.distributor-bank-accounts', ['accounts' => $payAccounts])
-                                                    @if($order->payment_proof)
-                                                        <div class="alert alert-info font-sm mb-0 mt-2 rounded-pill text-center">
-                                                            <i class="fi-rs-time-fast mr-5"></i> Bukti Pembayaran Sedang Diverifikasi
-                                                        </div>
-                                                    @else
-                                                        <a href="{{ route('buyer.orders.confirm-payment', $order) }}" class="btn btn-brand rounded-pill w-100 mt-2">
-                                                            <i class="fi-rs-upload mr-5"></i> Unggah Bukti Pembayaran
-                                                        </a>
-                                                    @endif
+                                                    <a href="{{ route('buyer.orders.confirm-payment', $order) }}" class="btn btn-brand rounded-pill w-100 mt-2">
+                                                        <i class="fi-rs-upload mr-5"></i> Unggah Bukti Pembayaran
+                                                    </a>
                                                 </div>
                                             @elseif($order->payment_method === 'term_of_payment')
                                                 @if(!$order->finance_approved)
@@ -320,7 +314,7 @@
                                                         </div>
                                                     </div>
                                                 @endif
-                                            @elseif($order->payment_status === 'pending')
+                                            @elseif($order->payment_status === 'pending' && ! $order->payment_proof)
                                                 <div class="mt-4 pt-3 border-top text-center">
                                                     @if($order->isPaymentExpired())
                                                         <div class="alert alert-danger font-sm mb-0 rounded-pill">
@@ -337,15 +331,9 @@
                                                             </div>
                                                         @endif
                                                         @if(in_array($order->payment_method, ['manual_transfer', 'transfer', 'distributor_transfer']))
-                                                            @if($order->payment_proof)
-                                                                <div class="alert alert-info font-sm mb-0 rounded-pill">
-                                                                    <i class="fi-rs-time-fast mr-5"></i> Bukti Pembayaran Sedang Diverifikasi
-                                                                </div>
-                                                            @else
-                                                                <a href="{{ route('buyer.orders.confirm-payment', $order) }}" class="btn btn-brand rounded-pill w-100 mb-2">
-                                                                    <i class="fi-rs-upload mr-5"></i> Konfirmasi Pembayaran Manual
-                                                                </a>
-                                                            @endif
+                                                            <a href="{{ route('buyer.orders.confirm-payment', $order) }}" class="btn btn-brand rounded-pill w-100 mb-2">
+                                                                <i class="fi-rs-upload mr-5"></i> Konfirmasi Pembayaran Manual
+                                                            </a>
                                                         @else
                                                             @php $paymentUrl = $order->faspay_redirect_url; @endphp
                                                             @if($paymentUrl)
@@ -355,7 +343,7 @@
                                                             @endif
                                                         @endif
                                                         
-                                                        @if(!$order->payment_proof && ! ($order->isDistributorTransfer() && $order->user?->isSubdist()))
+                                                        @if(! ($order->isDistributorTransfer() && $order->user?->isSubdist()))
                                                         <button type="button" class="btn btn-outline-brand rounded-pill w-100 mt-2" data-bs-toggle="modal" data-bs-target="#changePaymentModal">
                                                             <i class="fi-rs-refresh mr-5"></i> Ganti Metode Pembayaran
                                                         </button>
@@ -430,16 +418,6 @@
                                                 </div>
                                                 @endif
                                                 
-                                                @if($order->canConfirmReceipt() && ($isKurirToko || $isSelfPickup))
-                                                <div class="mt-4 pt-3 border-top">
-                                                    <form action="{{ route('buyer.orders.confirm-receipt', $order) }}" method="POST" onsubmit="return confirm('Apakah Anda yakin barang/paket pesanan ini sudah diterima dengan baik dan selesai?');">
-                                                        @csrf
-                                                        <button type="submit" class="btn w-100 shadow-sm" style="background-color: #3bb77e; border: none; color: white; padding: 12px; border-radius: 8px; font-weight: 600;">
-                                                            <i class="fi-rs-check mr-5"></i> Konfirmasi Barang Diterima
-                                                        </button>
-                                                    </form>
-                                                </div>
-                                                @endif
                                             </div>
                                         </div>
                                     </div>
