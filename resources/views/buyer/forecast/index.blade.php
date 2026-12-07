@@ -242,7 +242,7 @@
     .fc-table tfoot .fc-sticky { background: #FBF5EF; }
     .fc-table td.fc-sticky strong { display: block; color: #253D4E; line-height: 1.3; }
     .fc-code { display: block; font-size: 11px; color: #8A7B70; margin-top: 2px; }
-    .fc-qty { width: 72px; height: 36px; text-align: right; padding: 0 8px; font-size: 13px; border: 1.5px solid #E3D6C8; border-radius: 8px; background: #FAF6F1; }
+    .fc-qty { width: 72px; height: 36px; text-align: right; padding: 0 8px; font-size: 13px; border: 1.5px solid #E3D6C8; border-radius: 8px; background: #fff; }
     .fc-qty:focus { outline: none; border-color: #6A1B1B; background: #fff; box-shadow: 0 0 0 3px rgba(106, 27, 27, 0.1); }
     .fc-qty.is-dirty { border-color: #B7791F; background: #FFF8E6; }
     .fc-rowtotal { font-weight: 800; color: #253D4E; }

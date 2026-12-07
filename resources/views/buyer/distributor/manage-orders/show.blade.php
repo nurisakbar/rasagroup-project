@@ -13,11 +13,23 @@
     ][$order->order_status] ?? 'muted';
     $payTone = $order->payment_status === 'paid' ? 'ok' : (in_array($order->payment_status, ['failed']) ? 'bad' : 'warn');
     $isCancelled = $order->order_status === 'cancelled';
+    // Distributor hanya mengubah status sampai dikirim; penerimaan dikonfirmasi pembeli.
+    $isReceived = in_array($order->order_status, ['delivered', 'completed'], true);
+    $editableStatusOptions = collect($statusOptions)->except(['delivered', 'completed']);
     // Tahapan progres (tanpa "dibatalkan"); status "delivered" dianggap tahap yang sama dengan "completed" untuk pickup.
     $steps = collect($statusOptions)->except('cancelled');
     $stepKeys = $steps->keys()->all();
     $currentIdx = array_search($order->order_status, $stepKeys, true);
     if ($currentIdx === false) { $currentIdx = $order->order_status === 'delivered' ? count($stepKeys) - 1 : 0; }
+    // Pesanan bayar di muka diawali tahap pembayaran; pesanan tempo boleh diproses sebelum dibayar.
+    $hasPayStep = ! $order->isDistributorTop() && $order->payment_method !== 'term_of_payment';
+    $isPaid = $order->payment_status === 'paid';
+    $payStepLabel = $isPaid ? 'Pembayaran Diterima' : ($order->payment_proof ? 'Verifikasi Pembayaran' : 'Menunggu Pembayaran');
+    $awaitingPayment = $hasPayStep && ! $isPaid && $order->order_status === 'pending';
+    // Pesanan selesai: seluruh tahap tercentang, termasuk tahap terakhir.
+    if ($order->order_status === 'completed' || ($order->order_status === 'delivered' && ! isset($statusOptions['delivered']))) {
+        $currentIdx = count($stepKeys);
+    }
     $subtotal = $order->subtotal ?? ($order->total_amount - ($order->shipping_cost ?? 0));
 @endphp
 
@@ -64,7 +76,7 @@
                             <span class="od-badge od-tone-primary">Online</span>
                         @endif
                         <span class="od-badge od-tone-{{ $statusTone }}"><i class="od-dot"></i>{{ $order->statusLabel() }}</span>
-                        <span class="od-badge od-tone-{{ $payTone }}">Pembayaran: {{ \App\Models\Order::paymentStatusLabel($order->payment_status) }}</span>
+                        <span class="od-badge od-tone-{{ $payTone }}">Pembayaran: {{ $order->sellerPaymentStatusLabel() }}</span>
                     </div>
                 </div>
 
@@ -109,19 +121,29 @@
 
                 {{-- Item pesanan --}}
                 <div class="od-card">
-                    <h2 class="od-h"><i class="fi-rs-shopping-bag"></i> Item pesanan <span class="od-count">{{ $order->items->count() }} produk</span></h2>
+                    <h2 class="od-h"><i class="fi-rs-shopping-bag"></i> Item pesanan <span class="od-count">{{ $order->items->count() }} produk · total {{ number_format($order->items->sum('quantity'), 0, ',', '.') }} barang</span></h2>
                     <div class="od-items">
+                        <div class="od-item od-item-head">
+                            <div>Nama produk</div>
+                            <div class="od-item-qty">Jumlah</div>
+                            <div class="od-item-price">Harga</div>
+                            <div class="od-item-sub">Subtotal</div>
+                        </div>
                         @foreach($order->items as $item)
                             <div class="od-item">
                                 <div class="od-item-main">
                                     <div class="od-item-name">
                                         @if($item->product){{ $item->product->display_name ?? $item->product->name }}@else Produk dihapus @endif
                                     </div>
-                                    <div class="od-item-meta">
-                                        @if($item->product)<span class="od-code">{{ $item->product->code }}</span>@endif
-                                        {{ $item->quantity }} × Rp {{ number_format($item->price, 0, ',', '.') }}
-                                    </div>
+                                    @if($item->product)
+                                        <div class="od-item-meta"><span class="od-code">{{ $item->product->code }}</span></div>
+                                    @endif
                                 </div>
+                                <div class="od-item-qty">
+                                    <span class="od-qty-num">{{ number_format($item->quantity, 0, ',', '.') }}</span>
+                                    @if($item->product?->unit)<span class="od-qty-unit">{{ $item->product->unit }}</span>@endif
+                                </div>
+                                <div class="od-item-price">Rp {{ number_format($item->price, 0, ',', '.') }}</div>
                                 <div class="od-item-sub">Rp {{ number_format($item->subtotal, 0, ',', '.') }}</div>
                             </div>
                         @endforeach
@@ -179,23 +201,32 @@
                         <div class="od-cancelled">Pesanan ini dibatalkan.</div>
                     @else
                         <ol class="od-steps">
+                            @if($hasPayStep)
+                                <li class="{{ $isPaid ? 'is-done' : 'is-current' }}">
+                                    <span class="od-step-dot">{{ $isPaid ? '✓' : 1 }}</span>
+                                    <span class="od-step-label">{{ $payStepLabel }}</span>
+                                </li>
+                            @endif
                             @foreach($steps as $key => $label)
                                 @php $i = $loop->index; @endphp
-                                <li class="{{ $i < $currentIdx ? 'is-done' : ($i === $currentIdx ? 'is-current' : '') }}">
-                                    <span class="od-step-dot">{{ $i < $currentIdx ? '✓' : $i + 1 }}</span>
+                                <li class="{{ $awaitingPayment ? '' : ($i < $currentIdx ? 'is-done' : ($i === $currentIdx ? 'is-current' : '')) }}">
+                                    <span class="od-step-dot">{{ ! $awaitingPayment && $i < $currentIdx ? '✓' : $i + ($hasPayStep ? 2 : 1) }}</span>
                                     <span class="od-step-label">{{ $label }}</span>
                                 </li>
                             @endforeach
                         </ol>
                     @endif
 
+                    @if($isReceived)
+                        <p class="od-hint od-hint-box mb-0">Pesanan sudah diterima pembeli. Status tidak bisa diubah lagi.</p>
+                    @else
                     <form action="{{ route('distributor.manage-orders.update', $order) }}" method="POST" class="od-form">
                         @csrf
                         @method('PUT')
                         <div class="od-field">
                             <label for="order_status">Ubah status pesanan</label>
                             <select name="order_status" id="order_status" class="form-select">
-                                @foreach($statusOptions as $value => $label)
+                                @foreach($editableStatusOptions as $value => $label)
                                     <option value="{{ $value }}" {{ $order->order_status === $value ? 'selected' : '' }}>{{ $label }}</option>
                                 @endforeach
                             </select>
@@ -211,6 +242,10 @@
                         @endif
                         <button type="submit" class="od-btn od-btn-main od-btn-block">Simpan perubahan</button>
                     </form>
+                    @if($order->order_status === 'shipped')
+                        <p class="od-hint mt-2 mb-0">Status selesai akan berubah setelah pembeli mengonfirmasi barang diterima.</p>
+                    @endif
+                    @endif
                 </div>
 
             </div>
@@ -251,12 +286,24 @@
     .od-hint { font-size: 12px; color: #8A7B70; margin: 12px 0 0; }
     .od-hint-box { background: #FAF6F1; border: 1px solid #E3D6C8; border-radius: 10px; padding: 10px 12px; margin: 0 0 14px; }
     .od-items { display: flex; flex-direction: column; }
-    .od-item { display: flex; justify-content: space-between; gap: 14px; padding: 12px 0; border-bottom: 1px solid #F0E6DB; }
+    .od-item { display: grid; grid-template-columns: minmax(0, 1fr) 80px 110px 120px; gap: 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid #F0E6DB; }
     .od-item:last-child { border-bottom: 0; }
+    .od-item-head { padding: 0 0 8px; font-size: 12px; font-weight: 700; color: #8A7B70; text-transform: uppercase; }
+    .od-item-qty { text-align: center; }
+    .od-item-price, .od-item-sub { text-align: right; white-space: nowrap; }
+    .od-qty-num { display: block; font-size: 22px; font-weight: 800; color: #6A1B1B; line-height: 1.2; }
+    .od-qty-unit { display: block; font-size: 11px; color: #7E7E7E; text-transform: uppercase; }
+    @media (max-width: 575px) {
+        .od-item { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+        .od-item-main { grid-column: 1 / -1; }
+        .od-item-qty { text-align: left; }
+        .od-item-price { text-align: center; }
+        .od-item-head > div:first-child { display: none; }
+    }
     .od-item-name { font-weight: 700; color: #253D4E; font-size: 15px; line-height: 1.35; }
     .od-item-meta { font-size: 13px; color: #7E7E7E; margin-top: 3px; }
     .od-code { display: inline-block; background: #F4EEE8; color: #6A1B1B; font-weight: 700; font-size: 11px; padding: 1px 8px; border-radius: 6px; margin-right: 8px; }
-    .od-item-sub { font-weight: 700; color: #253D4E; white-space: nowrap; }
+    .od-item-sub { font-weight: 700; color: #253D4E; }
     .od-total { margin-top: 8px; background: #FAF6F1; border-radius: 12px; padding: 12px 16px; }
     .od-total-row { display: flex; justify-content: space-between; padding: 5px 0; font-size: 14px; color: #5B6B7B; }
     .od-total-grand { border-top: 1px dashed #D9CFC4; margin-top: 6px; padding-top: 10px; font-size: 17px; font-weight: 800; color: #6A1B1B; }

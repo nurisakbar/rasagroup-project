@@ -141,6 +141,7 @@ Route::prefix('buyer')->name('buyer.')->middleware(['auth', 'wa.verified', \App\
     Route::post('/orders/{order}/confirm-payment', [App\Http\Controllers\Buyer\OrderController::class, 'storePaymentConfirmation'])->name('orders.confirm-payment.store');
     Route::post('/orders/{order}/change-payment', [App\Http\Controllers\Buyer\OrderController::class, 'changePaymentMethod'])->name('orders.change-payment');
     Route::post('/orders/{order}/confirm-receipt', [App\Http\Controllers\Buyer\OrderController::class, 'confirmReceipt'])->name('orders.confirm-receipt');
+    Route::post('/orders/{order}/reviews', [App\Http\Controllers\Buyer\OrderController::class, 'storeReview'])->name('orders.reviews.store');
     Route::get('/profile', [App\Http\Controllers\Buyer\ProfileController::class, 'show'])->name('profile');
     Route::get('/profile/edit', [App\Http\Controllers\Buyer\ProfileController::class, 'edit'])->name('profile.edit');
     Route::put('/profile', [App\Http\Controllers\Buyer\ProfileController::class, 'update'])->name('profile.update');

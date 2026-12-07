@@ -415,6 +415,18 @@ class Order extends Model
         return self::PAYMENT_STATUS_LABELS[$status] ?? ucwords(str_replace('_', ' ', (string) $status));
     }
 
+    /**
+     * Label pembayaran untuk penjual: bukti sudah diunggah tetapi belum dikonfirmasi = giliran penjual memeriksa.
+     */
+    public function sellerPaymentStatusLabel(): string
+    {
+        if ($this->payment_proof && $this->payment_status === 'pending' && $this->order_status !== 'cancelled') {
+            return 'Perlu Diverifikasi';
+        }
+
+        return self::paymentStatusLabel($this->payment_status);
+    }
+
     public function getBuyerStatusLabelAttribute(): string
     {
         if ($this->order_status === 'pending') {
@@ -617,17 +629,8 @@ class Order extends Model
      */
     public function canConfirmReceipt(): bool
     {
-        if (in_array($this->order_status, ['completed', 'cancelled'], true)) {
-            return false;
-        }
-
-        // Jika expedisi ambil di tempat atau antar di tempat, dan pembayaran sudah bayar atau TOP sudah diterima
-        if (($this->isSelfPickup() || $this->isKurirToko()) && $this->isPaidOrTopApproved()) {
-            return true;
-        }
-
-        // Default: untuk kurir umum jika sudah dikirim atau status shipped / delivered
-        return !empty($this->shipped_at) || in_array($this->order_status, ['shipped', 'delivered'], true);
+        // Baru bisa setelah pesanan dikirim / sedang diantar / siap diambil, apa pun cara pengirimannya.
+        return in_array($this->order_status, ['shipped', 'delivered'], true);
     }
 
     public function getFormattedPaymentMethodAttribute()

@@ -74,9 +74,9 @@
                                     <div class="product-detail-rating">
                                         <div class="product-rate-cover text-end">
                                             <div class="product-rate d-inline-block">
-                                                <div class="product-rating" style="width: {{ ($product->rating ?? 0) * 20 }}%"></div>
+                                                <div class="product-rating" style="width: {{ $reviews->avg('rating') * 20 }}%"></div>
                                             </div>
-                                            <span class="font-small ml-5 text-muted"> ({{ $product->reviews_count ?? 0 }} reviews)</span>
+                                            <span class="font-small ml-5 text-muted"> ({{ $reviews->count() }} ulasan)</span>
                                         </div>
                                     </div>
                                     
@@ -246,7 +246,7 @@
                                         <a class="nav-link active" id="Description-tab" data-bs-toggle="tab" href="#Description">Deskripsi</a>
                                     </li>
                                     <li class="nav-item">
-                                        <a class="nav-link" id="Reviews-tab" data-bs-toggle="tab" href="#Reviews">Ulasan ({{ count($dummyReviews) }})</a>
+                                        <a class="nav-link" id="Reviews-tab" data-bs-toggle="tab" href="#Reviews">Ulasan ({{ $reviews->count() }})</a>
                                     </li>
                                 </ul>
                                 <div class="tab-content shop_info_tab entry-main-content">
@@ -256,34 +256,9 @@
                                         </div>
                                     </div>
                                     <div class="tab-pane fade" id="Reviews">
-                                        <div class="comments-area">
-                                            <div class="row">
-                                                <div class="col-lg-8">
-                                                    <h4 class="mb-30">Ulasan Pelanggan</h4>
-                                                    <div class="comment-list">
-                                                        @foreach($dummyReviews as $review)
-                                                            <div class="single-comment justify-content-between d-flex mb-30">
-                                                                <div class="user justify-content-between d-flex">
-                                                                    <div class="thumb text-center">
-                                                                        <img src="{{ asset('themes/nest-frontend/assets/imgs/blog/author-1.png') }}" alt="" />
-                                                                        <a href="#" class="font-heading text-brand">{{ $review['user'] }}</a>
-                                                                    </div>
-                                                                    <div class="desc">
-                                                                        <div class="d-flex justify-content-between mb-10">
-                                                                            <div class="d-flex align-items-center">
-                                                                                <span class="font-xs text-muted">{{ $review['date'] }} </span>
-                                                                            </div>
-                                                                            <div class="product-rate d-inline-block">
-                                                                                <div class="product-rating" style="width: {{ $review['rating'] * 20 }}%"></div>
-                                                                            </div>
-                                                                        </div>
-                                                                        <p class="mb-10">{{ $review['comment'] }}</p>
-                                                                    </div>
-                                                                </div>
-                                                            </div>
-                                                        @endforeach
-                                                    </div>
-                                                </div>
+                                        <div class="row">
+                                            <div class="col-lg-8">
+                                                @include('products.partials.reviews')
                                             </div>
                                         </div>
                                     </div>
