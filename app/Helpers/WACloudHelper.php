@@ -243,6 +243,19 @@ class WACloudHelper
             return null;
         }
 
+        // Template "order baru" kalimatnya untuk staf hub, jadi pembeli hanya dikirimi bila template
+        // khusus pembeli sudah diisi (META_WA_PAYMENT_TEMPLATE; parameter: hub, no. pesanan, tautan).
+        $metaService = app(\App\Services\MetaWhatsAppService::class);
+        $useMetaTemplate = $metaService->isConfigured();
+        $templateName = config('services.meta_wa.payment_template');
+        if ($useMetaTemplate && ! $templateName) {
+            Log::info('WA tagihan ke pembeli dilewati: META_WA_PAYMENT_TEMPLATE belum diisi', [
+                'order_id' => $order->id,
+            ]);
+
+            return null;
+        }
+
         try {
             $message = self::buildPaymentMessage($order);
             
@@ -254,12 +267,8 @@ class WACloudHelper
                 'has_faspay_url' => !empty($order->faspay_redirect_url),
             ]);
             
-            $metaService = app(\App\Services\MetaWhatsAppService::class);
-            $useMetaTemplate = $metaService->isConfigured();
-
             $result = null;
             if ($useMetaTemplate) {
-                $templateName = config('services.meta_wa.order_notification_template') ?: env('META_WA_ORDER_NOTIFICATION_TEMPLATE', 'rasaconnect_notifikasi_order_baru');
                 $languageCode = config('services.meta_wa.template_lang') ?: env('META_WA_TEMPLATE_LANG', 'id');
                 
                 $orderUrl = $order->customerOrderUrl();
