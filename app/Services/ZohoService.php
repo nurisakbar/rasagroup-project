@@ -749,6 +749,7 @@ class ZohoService
                     'branch_id' => $locationId,
                     'location_id' => $locationId,
                     'payment_mode' => $mode,
+                    'account_id' => config('services.zoho.payment_account_id'),
                     'amount' => $paymentAmount,
                     'date' => ($order->paid_at ?? $order->finance_approved_at ?? now())->format('Y-m-d'),
                     'invoices' => [
