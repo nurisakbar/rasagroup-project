@@ -243,6 +243,10 @@ class Cart extends Model
      */
     public function currentStock(): int
     {
+        if ($this->warehouse?->usesZohoStock()) {
+            return $this->warehouse->zohoStockFor((string) $this->product_id);
+        }
+
         if ($this->relationLoaded('warehouseStock')) {
             return (int) ($this->warehouseStock->stock ?? 0);
         }

@@ -686,7 +686,9 @@ class CartController extends Controller
                     ->where('product_id', $cart->product_id)
                     ->first();
                 
-                $availableStock = $stock ? $stock->stock : 0;
+                $availableStock = $cart->warehouse?->usesZohoStock()
+                    ? $cart->warehouse->zohoStockFor((string) $cart->product_id)
+                    : ($stock ? $stock->stock : 0);
                 
                 if ($cart->quantity > $availableStock) {
                     $cart->delete();
@@ -754,7 +756,9 @@ class CartController extends Controller
                         'warehouse_id' => $warehouse->id,
                         'warehouse_name' => $warehouse->name,
                         'warehouse_location' => $location,
-                        'stock' => $stock ? (int)$stock->stock : 0,
+                        'stock' => $warehouse->usesZohoStock()
+                            ? $warehouse->zohoStockFor((string) $product->id)
+                            : ($stock ? (int)$stock->stock : 0),
                     ]]
                 ]);
             } catch (\Exception $e) {

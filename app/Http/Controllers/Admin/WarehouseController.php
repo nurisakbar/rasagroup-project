@@ -434,6 +434,16 @@ class WarehouseController extends Controller
     }
 
     /**
+     * Pilihan sumber stok hanya berlaku untuk gudang order outlet; selain itu selalu QAD.
+     */
+    private function stockSource(array $validated): string
+    {
+        return in_array('outlet', $validated['target_role'] ?? [], true)
+            ? ($validated['stock_source'] ?? 'qad')
+            : 'qad';
+    }
+
+    /**
      * Show the form for creating a new resource.
      */
     public function create()
@@ -441,9 +451,10 @@ class WarehouseController extends Controller
         $result = $this->ekspedisiku->getProvinces();
         $provinces = isset($result['data']) ? $result['data'] : [];
         $qadLocations = $this->qadLocationsForForm();
-        $zohoLocations = app(\App\Services\ZohoService::class)->getBranches();
+        $zohoLocations = app(\App\Services\ZohoService::class)->getBranchesForForm();
+        $zohoInventoryLocations = app(\App\Services\ZohoService::class)->getInventoryLocations();
 
-        return view('admin.warehouses.create', compact('provinces', 'qadLocations', 'zohoLocations'));
+        return view('admin.warehouses.create', compact('provinces', 'qadLocations', 'zohoLocations', 'zohoInventoryLocations'));
     }
 
     /**
@@ -467,9 +478,11 @@ class WarehouseController extends Controller
             'qad_location_code' => 'nullable|string|max:50',
             'qad_customer_code' => 'nullable|string|max:50',
             'zoho_location_id' => 'nullable|string|max:100',
+            'zoho_inventory_location_id' => 'nullable|string|max:100',
             'is_active' => 'boolean',
             'target_role' => 'required|array',
             'target_role.*' => 'string|in:ecommerce,distributor,outlet,umum',
+            'stock_source' => 'nullable|in:qad,zoho',
             // User data
             'user_name' => 'required|string|max:255',
             'user_email' => 'required|email|unique:users,email',
@@ -499,6 +512,8 @@ class WarehouseController extends Controller
             'zoho_location_id' => filled($validated['zoho_location_id'] ?? null)
                 ? trim((string) $validated['zoho_location_id'])
                 : null,
+            'zoho_inventory_location_id' => $validated['zoho_inventory_location_id'] ?? null,
+            'stock_source' => $this->stockSource($validated),
             'is_active' => $request->has('is_active'),
             'send_to_jubelio' => $request->boolean('send_to_jubelio'),
             'gudang_order_distributor' => $request->boolean('gudang_order_distributor'),
@@ -666,9 +681,10 @@ class WarehouseController extends Controller
         $villages = isset($villageRes['data']) ? $villageRes['data'] : [];
 
         $qadLocations = $this->qadLocationsForForm($warehouse);
-        $zohoLocations = app(\App\Services\ZohoService::class)->getBranches();
+        $zohoLocations = app(\App\Services\ZohoService::class)->getBranchesForForm();
+        $zohoInventoryLocations = app(\App\Services\ZohoService::class)->getInventoryLocations();
 
-        return view('admin.warehouses.edit', compact('warehouse', 'provinces', 'regencies', 'districts', 'villages', 'qadLocations', 'zohoLocations'));
+        return view('admin.warehouses.edit', compact('warehouse', 'provinces', 'regencies', 'districts', 'villages', 'qadLocations', 'zohoLocations', 'zohoInventoryLocations'));
     }
 
     /**
@@ -692,9 +708,11 @@ class WarehouseController extends Controller
             'qad_location_code' => 'nullable|string|max:50',
             'qad_customer_code' => 'nullable|string|max:50',
             'zoho_location_id' => 'nullable|string|max:100',
+            'zoho_inventory_location_id' => 'nullable|string|max:100',
             'is_active' => 'boolean',
             'target_role' => 'required|array',
             'target_role.*' => 'string|in:ecommerce,distributor,outlet,umum',
+            'stock_source' => 'nullable|in:qad,zoho',
         ]);
 
         $validated['qad_location_code'] = filled($validated['qad_location_code'] ?? null)
@@ -706,6 +724,7 @@ class WarehouseController extends Controller
         $validated['zoho_location_id'] = filled($validated['zoho_location_id'] ?? null)
             ? trim((string) $validated['zoho_location_id'])
             : null;
+        $validated['stock_source'] = $this->stockSource($validated);
         $validated['is_active'] = $request->has('is_active');
         $validated['send_to_jubelio'] = $request->boolean('send_to_jubelio');
         $validated['gudang_order_distributor'] = $request->boolean('gudang_order_distributor');
@@ -959,6 +978,42 @@ class WarehouseController extends Controller
     /**
      * Tarik stock batch satu hub dari WMS lalu simpan ke qad_inventories.
      */
+    public function syncStockZoho(Warehouse $warehouse)
+    {
+        set_time_limit(180);
+        $back = redirect()->route('admin.warehouses.show', [$warehouse, 'tab' => 'stock']);
+
+        if (! $warehouse->zoho_inventory_location_id) {
+            return $back->with('error', 'Lokasi Zoho Inventory pada hub ini belum dipilih.');
+        }
+
+        $stocks = WarehouseStock::with('product:id,code')->where('warehouse_id', $warehouse->id)->get();
+
+        try {
+            $zohoStock = app(\App\Services\ZohoService::class)->getLocationStockBySku(
+                (string) $warehouse->zoho_inventory_location_id,
+                $stocks->pluck('product.code')->filter()->all()
+            );
+        } catch (\Throwable $e) {
+            Log::error('Warehouse Zoho stock sync failed', ['warehouse_id' => $warehouse->id, 'error' => $e->getMessage()]);
+
+            return $back->with('error', 'Gagal menarik stok dari Zoho Inventory.');
+        }
+
+        $reserved = WarehouseStock::reservedNotInZoho((string) $warehouse->id);
+        $now = now();
+        $matched = 0;
+        foreach ($stocks as $stock) {
+            $qty = $zohoStock[strtoupper(trim((string) $stock->product?->code))] ?? null;
+            $matched += $qty === null ? 0 : 1;
+            $qty = $qty === null ? null : $qty - ($reserved[$stock->product_id] ?? 0);
+            // toBase(): updated_at tidak berubah, urutan daftar stok tetap.
+            WarehouseStock::whereKey($stock->id)->toBase()->update(['zoho_stock' => $qty, 'zoho_synced_at' => $now]);
+        }
+
+        return $back->with('success', "Stok Zoho ditarik: {$matched} produk cocok, ".($stocks->count() - $matched).' tidak ditemukan di Zoho.');
+    }
+
     public function syncStockWms(Warehouse $warehouse)
     {
         set_time_limit(180);

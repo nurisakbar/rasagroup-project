@@ -990,6 +990,14 @@ class CheckoutController extends Controller
                     ->first();
                 $dbStock = $stock ? $stock->stock : 0;
 
+                if ($sourceWarehouse->usesZohoStock($user)) {
+                    $availableStock = $sourceWarehouse->zohoStockFor((string) $cart->product_id);
+                    if ($qty > $availableStock) {
+                        $stockErrors[] = "{$productName}: Dipesan {$qty}, tersedia {$availableStock}.";
+                    }
+                    continue;
+                }
+
                 if ($usesJubelio && $jubelioItems !== null) {
                     $productCodes = $cart->product->getAllCodes();
                     $availableStock = 0;
@@ -1393,6 +1401,10 @@ class CheckoutController extends Controller
 
                     if ($stock) {
                         $stock->decrement('stock', $cart->quantity);
+                        // Kurangi juga stok Zoho lokal agar tidak terjual dua kali sebelum tarikan berikutnya.
+                        if ($sourceWarehouse->usesZohoStock($user) && $stock->zoho_stock !== null) {
+                            $stock->decrement('zoho_stock', $cart->quantity);
+                        }
                     }
                 }
             }
@@ -1878,6 +1890,10 @@ class CheckoutController extends Controller
                     $finalStock = $dbStock;
                 }
                     
+                if ($currentHub->usesZohoStock($user)) {
+                    $finalStock = $currentHub->zohoStockFor((string) $cart->product_id);
+                }
+
                 if ($cart->quantity > $finalStock) {
                     $usesDistributorUnit = $cart->showsLargeUnitInCart();
                     $per = $usesDistributorUnit ? $cart->product->unitsPerLargeEffective() : 1;

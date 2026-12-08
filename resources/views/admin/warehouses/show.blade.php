@@ -73,6 +73,18 @@
                                         <td><code>{{ $warehouse->zoho_location_id }}</code></td>
                                     </tr>
                                     @endif
+                                    @if($warehouse->zoho_inventory_location_id)
+                                    <tr>
+                                        <th>Lokasi Zoho Inventory</th>
+                                        <td><code>{{ $warehouse->zoho_inventory_location_id }}</code></td>
+                                    </tr>
+                                    @endif
+                                    @if(in_array('outlet', (array) $warehouse->target_role, true))
+                                    <tr>
+                                        <th>Sumber Stok (Order Outlet)</th>
+                                        <td>{{ $warehouse->stock_source === 'zoho' ? 'Zoho Inventory' : 'QAD' }}</td>
+                                    </tr>
+                                    @endif
                                     <tr>
                                         <th>Lokasi</th>
                                         <td>{{ $warehouse->full_location }}</td>
@@ -159,6 +171,12 @@
                                         <i class="fa fa-plus-circle"></i> Sinkron Produk
                                     </button>
                                 </form>
+                                <form action="{{ route('admin.warehouses.sync-stock-zoho', $warehouse) }}" method="POST" style="display: inline-block; margin-right: 5px;" onsubmit="this.querySelector('button').disabled = true;">
+                                    @csrf
+                                    <button type="submit" class="btn btn-warning" @if(empty($warehouse->zoho_inventory_location_id)) disabled title="Pilih Lokasi Zoho Inventory di menu Edit Hub" @endif>
+                                        <i class="fa fa-cloud-download"></i> Tarik Stok Zoho
+                                    </button>
+                                </form>
                                 <button type="button" class="btn btn-primary" id="btnSyncWms" @if(empty($wmsLocationCode)) disabled title="Lokasi WMS belum diisi" @endif>
                                     <i class="fa fa-refresh"></i> Sinkronisasi WMS
                                 </button>
@@ -180,6 +198,7 @@
                                         <th>Harga</th>
                                         <th width="120" class="text-center">Stok (Jubelio)</th>
                                         <th width="120" class="text-center">Fisik (WMS)</th>
+                                        <th width="120" class="text-center" title="Tersedia untuk dijual di Zoho, dikurangi pesanan outlet yang belum masuk Zoho">Stok (Zoho)</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -278,6 +297,13 @@
                                                     @if($stock->stock != $wmsTotal)
                                                         <br><small class="text-danger"><i class="fa fa-warning"></i> Selisih</small>
                                                     @endif
+                                                @else
+                                                    <span class="text-muted">-</span>
+                                                @endif
+                                            </td>
+                                            <td class="text-center">
+                                                @if($stock->zoho_stock !== null)
+                                                    <span class="badge bg-blue" style="font-size: 14px; padding: 5px 10px;" title="Ditarik {{ $stock->zoho_synced_at?->timezone('Asia/Jakarta')->format('d M Y H:i') }} WIB">{{ rtrim(rtrim(number_format($stock->zoho_stock, 2, ',', '.'), '0'), ',') }}</span>
                                                 @else
                                                     <span class="text-muted">-</span>
                                                 @endif
