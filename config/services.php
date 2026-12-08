@@ -203,6 +203,8 @@ return [
         'api_version' => env('META_WA_API_VERSION', 'v25.0'),
         'otp_template' => env('META_WA_OTP_TEMPLATE', 'otp_register'),
         'otp_template_lang' => env('META_WA_OTP_TEMPLATE_LANG', 'en'),
+        // Template WA tagihan untuk pembeli saat checkout. Kosong = tidak dikirim.
+        'payment_template' => env('META_WA_PAYMENT_TEMPLATE'),
         'order_notification_template' => env('META_WA_ORDER_NOTIFICATION_TEMPLATE', 'rasaconnect_notifikasi_order_baru'),
         // Template Meta "pesanan siap diambil" (6 parameter: nama, no. pesanan, lokasi, waktu siap, catatan, link).
         // Kosong = kirim teks biasa (hanya sampai bila pembeli membalas dalam 24 jam terakhir).
