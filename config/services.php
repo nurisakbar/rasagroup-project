@@ -149,6 +149,11 @@ return [
     'lalamove' => [
         'api_key' => env('LALAMOVE_API_KEY'),
         'api_secret' => env('LALAMOVE_API_SECRET'),
+        // Verifikasi tanda tangan webhook (HMAC-SHA256 dgn API secret). Aktifkan setelah dicocokkan dengan sandbox.
+        'webhook_verify' => (bool) env('LALAMOVE_WEBHOOK_VERIFY', false),
+        // Booking ulang otomatis jika driver menolak / order kedaluwarsa (maks. lalamove_max_rebook kali).
+        'auto_rebook' => (bool) env('LALAMOVE_AUTO_REBOOK', false),
+        'max_rebook' => (int) env('LALAMOVE_MAX_REBOOK', 3),
         'base_url' => env('LALAMOVE_BASE_URL', 'https://rest.sandbox.lalamove.com'),
     ],
 

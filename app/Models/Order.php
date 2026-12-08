@@ -54,6 +54,7 @@ class Order extends Model
         'ekspedisiku_booking_created_at',
         'ekspedisiku_booking_status',
         'ekspedisiku_booking_last_error',
+        'lalamove_tracking',
         'ekspedisiku_pickup_requested_at',
         'ekspedisiku_pickup_status',
         'ekspedisiku_pickup_last_error',
@@ -114,6 +115,7 @@ class Order extends Model
         'pickup_ready_at' => 'datetime',
         'received_at' => 'datetime',
         'ekspedisiku_booking_created_at' => 'datetime',
+        'lalamove_tracking' => 'array',
         'ekspedisiku_pickup_requested_at' => 'datetime',
         'preferred_shipping_date' => 'date',
         'payment_submitted_at' => 'datetime',
@@ -413,6 +415,18 @@ class Order extends Model
         return self::PAYMENT_STATUS_LABELS[$status] ?? ucwords(str_replace('_', ' ', (string) $status));
     }
 
+    /**
+     * Label pembayaran untuk penjual: bukti sudah diunggah tetapi belum dikonfirmasi = giliran penjual memeriksa.
+     */
+    public function sellerPaymentStatusLabel(): string
+    {
+        if ($this->payment_proof && $this->payment_status === 'pending' && $this->order_status !== 'cancelled') {
+            return 'Perlu Diverifikasi';
+        }
+
+        return self::paymentStatusLabel($this->payment_status);
+    }
+
     public function getBuyerStatusLabelAttribute(): string
     {
         if ($this->order_status === 'pending') {
@@ -615,17 +629,8 @@ class Order extends Model
      */
     public function canConfirmReceipt(): bool
     {
-        if (in_array($this->order_status, ['completed', 'cancelled'], true)) {
-            return false;
-        }
-
-        // Jika expedisi ambil di tempat atau antar di tempat, dan pembayaran sudah bayar atau TOP sudah diterima
-        if (($this->isSelfPickup() || $this->isKurirToko()) && $this->isPaidOrTopApproved()) {
-            return true;
-        }
-
-        // Default: untuk kurir umum jika sudah dikirim atau status shipped / delivered
-        return !empty($this->shipped_at) || in_array($this->order_status, ['shipped', 'delivered'], true);
+        // Baru bisa setelah pesanan dikirim / sedang diantar / siap diambil, apa pun cara pengirimannya.
+        return in_array($this->order_status, ['shipped', 'delivered'], true);
     }
 
     public function getFormattedPaymentMethodAttribute()

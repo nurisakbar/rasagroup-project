@@ -534,6 +534,13 @@
                                 @endif
                             </td>
                         </tr>
+                        @if($isLalamove ?? false)
+                        <tr>
+                            <td colspan="2" style="padding: 15px;">
+                                @include('partials.lalamove-panel', ['order' => $order, 'routePrefix' => 'admin'])
+                            </td>
+                        </tr>
+                        @endif
                         @if($supportsEkspedisiBooking)
                         <tr>
                             <td colspan="2" style="padding: 15px;">

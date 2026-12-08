@@ -83,10 +83,68 @@
                                                 @endif
 
                                                 <div class="form-group mb-4">
-                                                    <label class="form-label fw-bold">Bukti Transfer (Image) <span class="text-danger">*</span></label>
-                                                    <input type="file" name="payment_proof" class="form-control" accept="image/*" required>
-                                                    <p class="font-xs text-muted mt-2">Format: JPG, PNG, WEBP. Maks: 2MB</p>
+                                                    <label class="form-label fw-bold" for="paymentProof">Foto Bukti Transfer <span class="text-danger">*</span></label>
+                                                    <div class="proof-upload" id="proofUpload">
+                                                        <input type="file" name="payment_proof" id="paymentProof" accept="image/*" required>
+                                                        <div class="proof-empty">
+                                                            <i class="fi-rs-cloud-upload proof-icon"></i>
+                                                            <span class="proof-button">Pilih Foto Bukti Transfer</span>
+                                                            <span class="proof-hint">Ketuk di sini, lalu pilih foto atau screenshot struk transfer Anda</span>
+                                                        </div>
+                                                        <div class="proof-filled">
+                                                            <img id="proofPreview" alt="Pratinjau bukti transfer">
+                                                            <span class="proof-ok">&#10003; Foto sudah dipilih</span>
+                                                            <span class="proof-name" id="proofName"></span>
+                                                            <span class="proof-change">Ganti Foto</span>
+                                                        </div>
+                                                    </div>
+                                                    <div class="text-danger small mt-2" id="proofError" role="alert">@error('payment_proof'){{ $message }}@enderror</div>
+                                                    <p class="font-xs text-muted mt-2">Format JPG, PNG, atau WEBP. Ukuran maksimal 2 MB.</p>
                                                 </div>
+                                                <style>
+                                                    .proof-upload { position: relative; border: 2px dashed #6A1B1B; border-radius: 14px; background: #FFFBF8; padding: 24px 16px; text-align: center; transition: background .2s; }
+                                                    .proof-upload:hover, .proof-upload:focus-within { background: #FAF1E8; }
+                                                    .proof-upload:focus-within { box-shadow: 0 0 0 3px rgba(106,27,27,.2); }
+                                                    .proof-upload input[type=file] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; z-index: 2; }
+                                                    .proof-empty, .proof-filled { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+                                                    .proof-filled, .proof-upload.has-file .proof-empty { display: none; }
+                                                    .proof-upload.has-file .proof-filled { display: flex; }
+                                                    .proof-upload.has-file { border-style: solid; }
+                                                    .proof-icon { font-size: 34px; color: #6A1B1B; line-height: 1; }
+                                                    .proof-button { display: inline-block; background: #6A1B1B; color: #fff; font-weight: 700; border-radius: 50px; padding: 10px 24px; }
+                                                    .proof-hint { font-size: 13px; color: #6B7280; }
+                                                    .proof-filled img { max-width: 100%; max-height: 220px; border-radius: 10px; }
+                                                    .proof-ok { color: #1E7B4A; font-weight: 700; }
+                                                    .proof-name { font-size: 13px; color: #6B7280; word-break: break-all; }
+                                                    .proof-change { display: inline-block; border: 1.5px solid #6A1B1B; color: #6A1B1B; font-weight: 700; border-radius: 50px; padding: 6px 20px; }
+                                                </style>
+                                                <script>
+                                                    (function () {
+                                                        var input = document.getElementById('paymentProof');
+                                                        var box = document.getElementById('proofUpload');
+                                                        var preview = document.getElementById('proofPreview');
+                                                        var error = document.getElementById('proofError');
+
+                                                        input.addEventListener('change', function () {
+                                                            var file = input.files[0];
+                                                            error.textContent = '';
+                                                            if (preview.src) URL.revokeObjectURL(preview.src);
+                                                            preview.removeAttribute('src');
+
+                                                            if (file && file.size > 2 * 1024 * 1024) {
+                                                                error.textContent = 'Ukuran foto lebih dari 2 MB. Silakan pilih foto lain atau gunakan screenshot.';
+                                                                input.value = '';
+                                                                file = null;
+                                                            }
+
+                                                            box.classList.toggle('has-file', !!file);
+                                                            if (!file) return;
+
+                                                            preview.src = URL.createObjectURL(file);
+                                                            document.getElementById('proofName').textContent = file.name;
+                                                        });
+                                                    })();
+                                                </script>
 
                                                 <div class="form-group mb-4">
                                                     <label class="form-label fw-bold">Catatan Tambahan (Opsional)</label>

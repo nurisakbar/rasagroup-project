@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Cart;
+use App\Models\MoqDiscountRule;
 use App\Models\Product;
 use App\Models\User;
 
@@ -101,45 +102,63 @@ class DiscountService
     }
 
     /**
-     * Persen diskon sebuah grup berdasarkan tipe customer, jumlah karton grup tersebut, dan brand produk.
+     * Persen diskon sebuah grup berdasarkan tipe customer, jumlah karton grup tersebut, brand produk, dan kode sales.
+     * Aturan dibaca secara dinamis dari tabel `moq_discount_rules` (diatur lewat menu Admin > Potongan Harga).
      */
-    public function tierPercentage(User $user, string $group, int $cartons, ?Product $product = null): float
+    public function tierPercentage(User $user, string $group, int $cartons, ?Product $product = null, ?string $salesCode = null): float
     {
-        $isSyrupSauce = $group === 'syrup_sauce';
-        $isMultibev = $this->isMultibev($product);
-
-        // Reseller (is_reseller = true): langsung dapat diskon sesuai brand & kategori, abaikan jumlah orderan.
-        if ($user->isReseller()) {
-            if ($isMultibev) {
-                return $isSyrupSauce ? 10.0 : 7.0;
-            }
-
-            return $isSyrupSauce ? 15.0 : 8.0;
+        $customerType = $this->resolveCustomerType($user, $salesCode);
+        $rule = MoqDiscountRule::matchTier($customerType, $cartons);
+        if (! $rule) {
+            return 0.0;
         }
 
-        if ($this->getCustomerType($user) === 'subdist') {
-            if ($cartons <= self::SUBDIST_MIN_CARTONS_EXCLUSIVE) {
-                return 0.0;
-            }
-
-            if ($isMultibev) {
-                return $isSyrupSauce ? 10.0 : 7.0;
-            }
-
-            return $isSyrupSauce ? 15.0 : 8.0;
-        }
-
-        // Di atas 30 karton tetap memakai diskon maksimal (tier 19-30 karton).
-        return match (true) {
-            $cartons >= 19 => $isSyrupSauce ? 10.0 : 6.0,
-            $cartons >= 9 => $isSyrupSauce ? 7.5 : 5.0,
-            $cartons >= 3 => $isSyrupSauce ? 5.0 : 4.0,
-            $cartons >= 1 => $isSyrupSauce ? 2.5 : 2.0,
-            default => 0.0,
-        };
+        return $this->percentageFromRule($rule, $group, $this->isMultibev($product));
     }
 
-    /** Batas karton tier subdist: lebih dari angka ini per grup baru mendapat diskon. */
+    /**
+     * Tentukan tipe customer untuk lookup aturan diskon dinamis:
+     * - reseller: user bertanda is_reseller = true
+     * - subdist_distributor: user role subdist (non-reseller) dengan kode sales milik Distributor
+     * - subdist_hub: user role subdist (non-reseller) di jalur Hub / Sales Rasa
+     * - outlet_distributor: outlet / ecom dengan kode sales milik Distributor
+     * - outlet_hub: outlet / ecom dengan kode sales Rasa / Hub
+     */
+    public function resolveCustomerType(User $user, ?string $salesCode = null): string
+    {
+        if ($user->isReseller()) {
+            return MoqDiscountRule::TYPE_RESELLER;
+        }
+
+        $code = trim((string) ($salesCode ?? $user->sales_code ?? ''));
+        $isDistributorChannel = $code !== '' && User::isDistributorSalesCode($code);
+
+        if ($user->isSubdist()) {
+            return $isDistributorChannel
+                ? MoqDiscountRule::TYPE_SUBDIST_DISTRIBUTOR
+                : MoqDiscountRule::TYPE_SUBDIST_HUB;
+        }
+
+        return $isDistributorChannel
+            ? MoqDiscountRule::TYPE_OUTLET_DISTRIBUTOR
+            : MoqDiscountRule::TYPE_OUTLET_HUB;
+    }
+
+    /**
+     * @param  array{min_cartons: int, dripp_syrup_sauce_percent: float, dripp_others_percent: float, multibev_syrup_percent: float, multibev_others_percent: float}  $rule
+     */
+    private function percentageFromRule(array $rule, string $group, bool $isMultibev): float
+    {
+        $isSyrupSauce = $group === 'syrup_sauce';
+
+        if ($isMultibev) {
+            return $isSyrupSauce ? $rule['multibev_syrup_percent'] : $rule['multibev_others_percent'];
+        }
+
+        return $isSyrupSauce ? $rule['dripp_syrup_sauce_percent'] : $rule['dripp_others_percent'];
+    }
+
+    /** Batas karton tier subdist default (fallback bila belum ada di DB). */
     public const SUBDIST_MIN_CARTONS_EXCLUSIVE = 50;
 
     /**
@@ -155,16 +174,23 @@ class DiscountService
             return [];
         }
 
+        $subdistType = $this->resolveCustomerType($user);
+        $lowestRule = MoqDiscountRule::lowestTier($subdistType);
+        if (! $lowestRule || $lowestRule['min_cartons'] <= 0) {
+            return [];
+        }
+
+        $minCartons = $lowestRule['min_cartons'];
         $hints = [];
         foreach ($this->cartonsPerGroup($carts) as $group => $cartons) {
-            if ($cartons <= 0 || $cartons > self::SUBDIST_MIN_CARTONS_EXCLUSIVE) {
+            if ($cartons <= 0 || $cartons >= $minCartons) {
                 continue;
             }
             $hints[] = [
                 'group_name' => $group === 'syrup_sauce' ? 'Syrup & Sauce' : 'Powder, Pulp & Lainnya',
                 'cartons' => $cartons,
-                'cartons_needed' => self::SUBDIST_MIN_CARTONS_EXCLUSIVE + 1 - $cartons,
-                'percentage' => $this->tierPercentage($user, $group, self::SUBDIST_MIN_CARTONS_EXCLUSIVE + 1),
+                'cartons_needed' => $minCartons - $cartons,
+                'percentage' => $this->percentageFromRule($lowestRule, $group, false),
             ];
         }
 
@@ -212,7 +238,7 @@ class DiscountService
             $product = $cartItem->product;
             $group = $product ? $this->getProductCategoryGroup($product) : null;
             $percentage = ($eligible && $group)
-                ? $this->tierPercentage($user, $group, (int) ($cartons[$group] ?? 0), $product)
+                ? $this->tierPercentage($user, $group, (int) ($cartons[$group] ?? 0), $product, $salesCode)
                 : 0.0;
 
             $lines[(string) $cartItem->id] = $percentage;
@@ -260,18 +286,10 @@ class DiscountService
 
     private function discountGroupLabel(string $group, ?Product $product, User $user): string
     {
-        if ($user->usesSubdistTier() && $this->isMultibev($product)) {
+        if ($this->isMultibev($product)) {
             return $group === 'syrup_sauce' ? 'Multibev Syrup' : 'Multibev Powder & Creamer';
         }
 
         return $group === 'syrup_sauce' ? 'Syrup & Sauce' : 'Powder, Pulp & Lainnya';
-    }
-
-    /**
-     * Menentukan apakah pembeli ini bertipe 'subdist' atau 'outlet'.
-     */
-    private function getCustomerType(User $user): string
-    {
-        return $user->usesSubdistTier() ? 'subdist' : 'outlet';
     }
 }

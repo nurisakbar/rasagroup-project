@@ -10,7 +10,7 @@ use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 
 /**
- * Rekap forecast beberapa distributor: kolom Distributor + format forecast (Customer Name .. December).
+ * Rekap forecast distributor: kolom Distributor + Bill-To, NewSalesName, Item Number, Description, Brand, January..December, Total.
  */
 class DistributorForecastReportExport implements FromCollection, WithHeadings, ShouldAutoSize
 {
@@ -29,15 +29,14 @@ class DistributorForecastReportExport implements FromCollection, WithHeadings, S
         $salesNames = [];
 
         return $this->lines
-            ->sortBy(fn ($line) => strtolower(($line->forecast->distributor->name ?? '') . '|' . ($line->outlet->name ?? '') . '|' . ($line->product->code ?? '')))
+            ->sortBy(fn ($line) => strtolower(($line->forecast->distributor->name ?? '') . '|' . ($line->product->code ?? '')))
             ->map(function (DistributorForecastLine $line) use (&$salesNames) {
                 $distributor = $line->forecast->distributor;
                 $sales = $distributor ? ($salesNames[$distributor->id] ??= DistributorForecastService::salesName($distributor)) : '';
 
                 return array_merge([
                     $distributor->name ?? '',
-                    $line->outlet->name ?? '',
-                    $line->outlet ? DistributorForecastService::billTo($line->outlet) : '',
+                    $distributor ? DistributorForecastService::billTo($distributor) : '',
                     $sales,
                     $line->product->code ?? '',
                     $line->product->name ?? '',

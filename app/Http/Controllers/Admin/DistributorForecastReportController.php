@@ -7,18 +7,16 @@ use App\Http\Controllers\Controller;
 use App\Models\DistributorForecast;
 use App\Models\DistributorForecastLine;
 use App\Models\User;
-use App\Services\DistributorForecastService;
 use App\Support\Wib;
 use Illuminate\Http\Request;
 use Maatwebsite\Excel\Facades\Excel;
 use Yajra\DataTables\Facades\DataTables;
 
 /**
- * Laporan forecast kebutuhan dari semua distributor (per outlet rekrutan × produk × bulan).
+ * Laporan forecast kebutuhan dari semua distributor (per distributor × produk × bulan).
  */
 class DistributorForecastReportController extends Controller
 {
-
     public function index(Request $request)
     {
         $this->authorizeAccess();
@@ -28,7 +26,6 @@ class DistributorForecastReportController extends Controller
             return DataTables::of($this->query($year, $distributorId))
                 ->addIndexColumn()
                 ->addColumn('distributor', fn ($line) => e($line->forecast->distributor->name ?? '-'))
-                ->addColumn('customer', fn ($line) => e($line->outlet->name ?? '-'))
                 ->addColumn('item_number', fn ($line) => e($line->product->code ?? '-'))
                 ->addColumn('description', fn ($line) => e($line->product->name ?? '-'))
                 ->addColumn('brand', fn ($line) => e($line->product->brand->name ?? '-'))
@@ -52,9 +49,8 @@ class DistributorForecastReportController extends Controller
                     }
                     $like = '%' . addcslashes($keyword, '\\%_') . '%';
                     $query->where(function ($q) use ($like) {
-                        $q->whereHas('outlet', fn ($o) => $o->where('name', 'like', $like)->orWhere('email', 'like', $like)->orWhere('qad_customer_code', 'like', $like))
-                            ->orWhereHas('product', fn ($p) => $p->withoutGlobalScopes()->where('code', 'like', $like)->orWhere('name', 'like', $like))
-                            ->orWhereHas('forecast.distributor', fn ($d) => $d->where('name', 'like', $like));
+                        $q->whereHas('product', fn ($p) => $p->withoutGlobalScopes()->where('code', 'like', $like)->orWhere('name', 'like', $like))
+                            ->orWhereHas('forecast.distributor', fn ($d) => $d->where('name', 'like', $like)->orWhere('email', 'like', $like)->orWhere('qad_customer_code', 'like', $like));
                     });
                 })
                 ->make(true);
@@ -82,7 +78,7 @@ class DistributorForecastReportController extends Controller
     private function query(int $year, ?string $distributorId)
     {
         return DistributorForecastLine::query()
-            ->with(['forecast.distributor:id,name,sales_code', 'outlet:id,name,email,qad_customer_code', 'product:id,code,name,brand_id', 'product.brand:id,name'])
+            ->with(['forecast.distributor:id,name,email,qad_customer_code,sales_code', 'product:id,code,name,brand_id', 'product.brand:id,name'])
             ->whereHas('forecast', fn ($q) => $q->where('year', $year)->when($distributorId, fn ($q) => $q->where('distributor_id', $distributorId)))
             ->select('distributor_forecast_lines.*');
     }

@@ -101,7 +101,7 @@ class ManageOrderController extends Controller
                         'paid' => 'ok', 'failed' => 'bad', 'refunded' => 'info',
                     ][$order->payment_status] ?? 'warn';
 
-                    return '<span class="mo-badge mo-status mo-tone-' . $tone . '">' . e(Order::paymentStatusLabel($order->payment_status)) . '</span>';
+                    return '<span class="mo-badge mo-status mo-tone-' . $tone . '">' . e($order->sellerPaymentStatusLabel()) . '</span>';
                 })
                 ->addColumn('action', function ($order) {
                     return '<div class="mo-actions">'
@@ -163,6 +163,13 @@ class ManageOrderController extends Controller
             'tracking_number' => 'nullable|string|max:100',
             'payment_status' => 'nullable|in:pending,paid,failed,refunded,term_of_payment',
         ]);
+
+        // Setelah diterima pembeli status terkunci; "diterima/selesai" hanya lewat konfirmasi pembeli.
+        if ($request->filled('order_status') && $request->order_status !== $order->order_status
+            && (in_array($order->order_status, ['delivered', 'completed'], true)
+                || in_array($request->order_status, ['delivered', 'completed'], true))) {
+            return back()->with('error', 'Distributor hanya dapat mengubah status sampai pesanan dikirim. Penerimaan dikonfirmasi oleh pembeli.');
+        }
 
         $updateData = [];
         $messages = [];
