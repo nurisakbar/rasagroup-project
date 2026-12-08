@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Order;
+use App\Models\Warehouse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 
@@ -25,6 +26,37 @@ class FaspayConfig
     public static function getDefaultCompany(): string
     {
         return config('services.faspay.default', self::COMPANY_MCR);
+    }
+
+    /**
+     * Akun Faspay sebuah order ditentukan Sumber Stok gudang pengirim, bukan jenis pembeli:
+     * Zoho = RDI, selain itu MCR. Order yang dibayar ke rekening distributor tidak lewat Faspay.
+     */
+    public static function companyForWarehouse(?Warehouse $warehouse): string
+    {
+        return $warehouse?->stock_source === 'zoho' ? self::COMPANY_RDI : self::COMPANY_MCR;
+    }
+
+    /** VA hanya bisa dipakai bila akun tersebut punya prefix untuk bank itu. */
+    public static function isChannelAvailable(string $paymentMethod, ?string $company = null): bool
+    {
+        if (! str_ends_with($paymentMethod, '_va')) {
+            return true;
+        }
+
+        return trim(self::getVaPrefix($paymentMethod, $company)) !== '';
+    }
+
+    /**
+     * Matikan channel yang tidak tersedia di akun tersebut dari daftar [channel => aktif].
+     */
+    public static function filterChannels(array $channels, string $company): array
+    {
+        foreach ($channels as $method => $active) {
+            $channels[$method] = $active && self::isChannelAvailable($method, $company);
+        }
+
+        return $channels;
     }
 
     /**

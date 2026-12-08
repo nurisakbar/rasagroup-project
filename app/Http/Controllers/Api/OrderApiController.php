@@ -295,7 +295,7 @@ class OrderApiController extends Controller
                 'total_amount' => $total,
                 'shipping_address' => $shippingAddressText,
                 'payment_method' => $validated['payment_method'],
-                'company' => $user->getFaspayCompany(),
+                'company' => \App\Services\FaspayConfig::companyForWarehouse($sourceWarehouse),
                 'payment_status' => 'pending',
                 'order_status' => 'pending',
                 'notes' => $validated['notes'] ?? null,

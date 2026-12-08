@@ -643,7 +643,7 @@ class OrderController extends Controller
                 'points_credited' => false,
                 'shipping_address' => $shippingAddressText,
                 'payment_method' => $request->payment_method,
-                'company' => \Illuminate\Support\Facades\Auth::user()->getFaspayCompany(),
+                'company' => \App\Services\FaspayConfig::companyForWarehouse($sourceWarehouse),
                 'payment_status' => 'pending',
                 'order_status' => 'pending',
                 'notes' => $request->notes,
@@ -723,6 +723,10 @@ class OrderController extends Controller
         $request->validate([
             'payment_method' => 'required|string'
         ]);
+
+        if (! \App\Services\FaspayConfig::isChannelAvailable((string) $request->payment_method, $order->company ?: \App\Services\FaspayConfig::getDefaultCompany())) {
+            return back()->with('error', 'Bank Virtual Account ini belum tersedia untuk pesanan ini. Silakan pilih metode pembayaran lain.');
+        }
 
         $activeGateway = config('services.active_payment_gateway');
         $user = $order->user;

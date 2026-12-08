@@ -126,6 +126,10 @@ class OrderController extends Controller
             'payment_method' => 'required|string'
         ]);
 
+        if (! \App\Services\FaspayConfig::isChannelAvailable((string) $request->payment_method, $order->company ?: \App\Services\FaspayConfig::getDefaultCompany())) {
+            return back()->with('error', 'Bank Virtual Account ini belum tersedia untuk pesanan ini. Silakan pilih metode pembayaran lain.');
+        }
+
         $activeGateway = config('services.active_payment_gateway');
         $user = $order->user;
         $total = $order->total_amount;
