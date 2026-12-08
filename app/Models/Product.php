@@ -448,6 +448,10 @@ class Product extends Model
             if ($selectedHubId) {
                 $warehouse = \App\Models\Warehouse::find($selectedHubId);
                 
+                if ($warehouse && $warehouse->usesZohoStock($user)) {
+                    return $warehouse->zohoStockFor((string) $this->id);
+                }
+
                 $hasSalesCode = request()->filled('sales_code') || $user->hasOwnSalesCode();
                 $shouldUseWms = ! $user->isSubdist() && ($user->isDistributor() || $user->isReseller() || ($user->isOutlet() && $hasSalesCode));
 

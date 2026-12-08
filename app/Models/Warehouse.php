@@ -23,6 +23,8 @@ class Warehouse extends Model
         'qad_location_code',
         'qad_customer_code',
         'zoho_location_id',
+        'zoho_inventory_location_id',
+        'stock_source',
         'name',
         'slug',
         'address',
@@ -443,8 +445,38 @@ class Warehouse extends Model
             ->first();
     }
 
+    /**
+     * Sumber Stok = Zoho: berlaku untuk pembelian outlet dari gudang order outlet.
+     */
+    public function usesZohoStock(?User $user = null): bool
+    {
+        $user ??= \Illuminate\Support\Facades\Auth::user();
+
+        return $this->stock_source === 'zoho'
+            && in_array('outlet', (array) $this->target_role, true)
+            && $user
+            && ! $user->isSubdist()
+            && ($user->isOutlet() || $user->isReseller());
+    }
+
+    /**
+     * Stok Zoho hasil tarikan terakhir. Belum ditarik / tidak ada di Zoho / minus = 0.
+     */
+    public function zohoStockFor(string $productId): int
+    {
+        $qty = \App\Models\WarehouseStock::where('warehouse_id', $this->id)
+            ->where('product_id', $productId)
+            ->value('zoho_stock');
+
+        return max(0, (int) floor((float) $qty));
+    }
+
     public function getAvailableStock(\App\Models\Product $product): int
     {
+        if ($this->usesZohoStock()) {
+            return $this->zohoStockFor((string) $product->id);
+        }
+
         $dbStock = \App\Models\WarehouseStock::where('warehouse_id', $this->id)
             ->where('product_id', $product->id)
             ->value('stock') ?? 0;

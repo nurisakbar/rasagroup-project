@@ -60,20 +60,45 @@
                             </div>
                         </div>
 
-                        <div class="form-group @error('zoho_location_id') has-error @enderror">
-                            <label for="zoho_location_id" id="label_zoho_location_id">Lokasi / Cabang Zoho Books</label>
-                            <select class="form-control select2" id="zoho_location_id" name="zoho_location_id" style="width: 100%;">
-                                <option value="">-- Pilih Lokasi Zoho (Default: Head Office) --</option>
-                                @foreach($zohoLocations ?? [] as $zLoc)
-                                    <option value="{{ $zLoc['branch_id'] }}" {{ old('zoho_location_id') == $zLoc['branch_id'] ? 'selected' : '' }}>
-                                        {{ $zLoc['branch_name'] }} ({{ $zLoc['branch_id'] }}){{ !empty($zLoc['is_primary_branch']) ? ' - Primary' : '' }}{{ empty($zLoc['is_branch_active']) || ($zLoc['branch_status'] ?? '') !== 'active' ? ' (Inactive di Zoho)' : '' }}
-                                    </option>
-                                @endforeach
-                            </select>
-                            <p class="help-block">Digunakan untuk mapping cabang saat order disinkronkan ke Zoho Books (Sales Order, Invoice, & Payment).</p>
-                            @error('zoho_location_id')
-                                <span class="help-block text-danger">{{ $message }}</span>
-                            @enderror
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="form-group @error('zoho_location_id') has-error @enderror">
+                                    <label for="zoho_location_id" id="label_zoho_location_id">Lokasi / Cabang Zoho Books</label>
+                                    <select class="form-control select2" id="zoho_location_id" name="zoho_location_id" style="width: 100%;">
+                                        <option value="">-- Pilih Lokasi Zoho (Default: Head Office) --</option>
+                                        @foreach($zohoLocations ?? [] as $zLoc)
+                                            <option value="{{ $zLoc['branch_id'] }}" {{ old('zoho_location_id') == $zLoc['branch_id'] ? 'selected' : '' }}>
+                                                {{ $zLoc['branch_name'] }} ({{ $zLoc['branch_id'] }}){{ !empty($zLoc['is_primary_branch']) ? ' - Primary' : '' }}{{ empty($zLoc['is_branch_active']) || ($zLoc['branch_status'] ?? '') !== 'active' ? ' (Inactive di Zoho)' : '' }}
+                                            </option>
+                                        @endforeach
+                                    </select>
+                                    <p class="help-block">Digunakan untuk mapping cabang saat order disinkronkan ke Zoho Books (Sales Order, Invoice, & Payment).</p>
+                                    @error('zoho_location_id')
+                                        <span class="help-block text-danger">{{ $message }}</span>
+                                    @enderror
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="form-group @error('zoho_inventory_location_id') has-error @enderror">
+                                    <label for="zoho_inventory_location_id">Lokasi Zoho Inventory</label>
+                                    <select class="form-control select2" id="zoho_inventory_location_id" name="zoho_inventory_location_id" style="width: 100%;">
+                                        <option value="">-- Pilih Lokasi Zoho Inventory --</option>
+                                        @php $currentInventory = old('zoho_inventory_location_id'); @endphp
+                                        @if($currentInventory && ! collect($zohoInventoryLocations ?? [])->contains('location_id', $currentInventory))
+                                            <option value="{{ $currentInventory }}" selected>{{ $currentInventory }} (tersimpan)</option>
+                                        @endif
+                                        @foreach($zohoInventoryLocations ?? [] as $invLoc)
+                                            <option value="{{ $invLoc['location_id'] }}" @selected($currentInventory == $invLoc['location_id'])>
+                                                {{ $invLoc['location_name'] }} ({{ $invLoc['location_id'] }}){{ !empty($invLoc['is_primary_location']) ? ' - Primary' : '' }}
+                                            </option>
+                                        @endforeach
+                                    </select>
+                                    <p class="help-block">Lokasi gudang ini di Zoho Inventory.</p>
+                                    @error('zoho_inventory_location_id')
+                                        <span class="help-block">{{ $message }}</span>
+                                    @enderror
+                                </div>
+                            </div>
                         </div>
 
                         <div class="row">
@@ -205,6 +230,19 @@
                                     <p class="help-block">Tentukan peruntukan order hub ini</p>
                                     @error('target_role')
                                         <span class="help-block text-danger">{{ $message }}</span>
+                                    @enderror
+                                </div>
+
+                                <div class="form-group @error('stock_source') has-error @enderror" id="stock_source_group" style="display: none;">
+                                    <label for="stock_source">Sumber Stok (Order Outlet)</label>
+                                    @php $currentStockSource = old('stock_source', 'qad'); @endphp
+                                    <select class="form-control" id="stock_source" name="stock_source">
+                                        <option value="qad" @selected($currentStockSource === 'qad')>QAD</option>
+                                        <option value="zoho" @selected($currentStockSource === 'zoho')>Zoho Inventory</option>
+                                    </select>
+                                    <p class="help-block">Dari mana stok gudang ini diambil. Zoho Inventory memakai pilihan "Lokasi Zoho Inventory".</p>
+                                    @error('stock_source')
+                                        <span class="help-block">{{ $message }}</span>
                                     @enderror
                                 </div>
                             </div>
@@ -378,6 +416,7 @@ $(document).ready(function() {
 
     $('#target_role').on('change', function() {
         var roles = $(this).val() || [];
+        $('#stock_source_group').toggle(roles.includes('outlet'));
         var isEcommerce = roles.includes('ecommerce');
         loadLocations(isEcommerce);
     });

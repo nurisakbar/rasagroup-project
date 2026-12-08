@@ -160,6 +160,11 @@ class Order extends Model
         });
 
         static::updated(function (Order $order) {
+            // Terbayar dari jalur mana pun (Faspay, SNAP, konfirmasi manual) → kirim ke Zoho Books.
+            if ($order->wasChanged('payment_status')) {
+                $order->queueZohoSyncIfPaid();
+            }
+
             // Order subdist dibatalkan: kembalikan stok gudang distributor (idempoten).
             if ($order->wasChanged('order_status') && $order->order_status === 'cancelled' && $order->fulfilled_by_distributor) {
                 app(\App\Services\SubdistStockService::class)->restore($order);
@@ -184,11 +189,30 @@ class Order extends Model
         });
 
         static::created(function (Order $order) {
+            $order->queueZohoSyncIfPaid();
+
             // Notifikasi eksternal otomatis untuk transaksi yang butuh approval finance
             if ($order->isAwaitingFinanceApproval() && config('services.finance_approval.enabled', true)) {
                 \App\Jobs\NotifyExternalFinanceApprovalNeeded::dispatch($order);
             }
         });
+    }
+
+    /**
+     * Antrekan SO + Invoice + Payment ke Zoho untuk order yang sudah dibayar ke perusahaan.
+     * POS dan order yang dibayar/dipenuhi distributor tidak dikirim.
+     */
+    public function queueZohoSyncIfPaid(): void
+    {
+        if ($this->payment_status !== 'paid'
+            || ! \App\Services\ZohoService::isConfigured()
+            || $this->order_type === self::TYPE_POS
+            || $this->skipsExternalSync()
+            || $this->isPaidToDistributor()) {
+            return;
+        }
+
+        \App\Jobs\SyncOrderToZohoJob::dispatch($this->id)->afterCommit();
     }
 
     /** Metode pembayaran: transfer langsung ke rekening distributor (subdist & outlet milik distributor). */

@@ -56,6 +56,8 @@ return [
         'org_id' => env('ZOHO_ORG_ID'),
         // Kode akun penjualan (chart of accounts Zoho) untuk baris invoice; diskon per item ikut mengurangi akun ini.
         'sales_account_code' => env('ZOHO_SALES_ACCOUNT_CODE', '41101'),
+        // Akun "Deposit To" pada Payment Receipt (Faspay Clearing, kode 11202).
+        'payment_account_id' => env('ZOHO_PAYMENT_ACCOUNT_ID', '7386545000007590003'),
     ],
 
     'faspay' => [

@@ -67,6 +67,127 @@ class ZohoService
     }
 
     /**
+     * Pilihan dropdown di form gudang. Hanya membaca, jadi tetap tampil walau ZOHO_ENABLED=false
+     * (saklar itu mencegah data terkirim ke Zoho).
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function getBranchesForForm(): array
+    {
+        return $this->readList('books/v3/branches', 'branches', 'zoho_branches_list');
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    public function getInventoryLocations(): array
+    {
+        return $this->readList('inventory/v1/locations', 'locations', 'zoho_inventory_locations');
+    }
+
+    /**
+     * Stok "tersedia untuk dijual" di satu lokasi Zoho Inventory. Hanya membaca.
+     *
+     * @param  array<int, string>  $codes  kode produk (dicocokkan dengan SKU Zoho)
+     * @return array<string, float>  KODE (huruf besar) => qty; SKU yang tidak ada di Zoho tidak dikembalikan
+     */
+    public function getLocationStockBySku(string $locationId, array $codes): array
+    {
+        $wanted = array_flip(array_map(fn ($c) => strtoupper(trim((string) $c)), $codes));
+        $http = Http::withToken($this->requestAccessToken())->timeout(60);
+        $get = fn (string $path, array $query) => $http
+            ->get("{$this->apiDomain}/inventory/v1/{$path}", $query + ['organization_id' => $this->orgId])
+            ->throw()
+            ->json();
+
+        $itemIds = [];
+        $page = 1;
+        do {
+            $data = $get('items', ['page' => $page++, 'per_page' => 200]);
+            foreach ($data['items'] ?? [] as $item) {
+                if (isset($wanted[strtoupper(trim((string) ($item['sku'] ?? '')))])) {
+                    $itemIds[] = $item['item_id'];
+                }
+            }
+        } while (! empty($data['page_context']['has_more_page']));
+
+        $stock = [];
+        foreach (array_chunk($itemIds, 100) as $chunk) {
+            foreach ($get('itemdetails', ['item_ids' => implode(',', $chunk)])['items'] ?? [] as $item) {
+                foreach ($item['locations'] ?? [] as $location) {
+                    if ((string) $location['location_id'] === $locationId) {
+                        $stock[strtoupper(trim((string) $item['sku']))] = (float) ($location['location_available_for_sale_stock'] ?? 0);
+                    }
+                }
+            }
+        }
+
+        return $stock;
+    }
+
+    /**
+     * Stok "tersedia untuk dijual" di satu lokasi, untuk item Zoho tertentu. Hanya membaca.
+     *
+     * @param  array<int, string>  $itemIds
+     * @return array<string, float>  item_id => qty
+     */
+    public function getLocationStockByItemId(string $locationId, array $itemIds): array
+    {
+        $stock = [];
+        foreach (array_chunk($itemIds, 100) as $chunk) {
+            $items = Http::withToken($this->requestAccessToken())->timeout(60)
+                ->get("{$this->apiDomain}/inventory/v1/itemdetails", ['item_ids' => implode(',', $chunk), 'organization_id' => $this->orgId])
+                ->throw()
+                ->json('items') ?? [];
+
+            foreach ($items as $item) {
+                foreach ($item['locations'] ?? [] as $location) {
+                    if ((string) $location['location_id'] === $locationId) {
+                        $stock[(string) $item['item_id']] = (float) ($location['location_available_for_sale_stock'] ?? 0);
+                    }
+                }
+            }
+        }
+
+        return $stock;
+    }
+
+    /**
+     * GET daftar referensi dari Zoho. Hasil kosong/gagal tidak di-cache.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function readList(string $path, string $key, string $cacheKey): array
+    {
+        foreach (['client_id', 'client_secret', 'refresh_token', 'org_id'] as $setting) {
+            if (empty(config("services.zoho.{$setting}"))) {
+                return [];
+            }
+        }
+
+        if ($cached = Cache::get($cacheKey)) {
+            return $cached;
+        }
+
+        try {
+            $response = Http::withToken($this->requestAccessToken())
+                ->timeout(15)
+                ->get("{$this->apiDomain}/{$path}", ['organization_id' => $this->orgId]);
+            $list = $response->successful() ? ($response->json($key) ?? []) : [];
+        } catch (\Throwable $e) {
+            Log::warning("ZohoService: failed to fetch {$path}", ['error' => $e->getMessage()]);
+
+            return [];
+        }
+
+        if ($list) {
+            Cache::put($cacheKey, $list, 86400);
+        }
+
+        return $list;
+    }
+
+    /**
      * Resolve the Zoho Location/Branch ID for a warehouse
      */
     public function resolveLocationId(?Warehouse $warehouse): string
@@ -194,6 +315,11 @@ class ZohoService
             throw new \RuntimeException('Integrasi Zoho dimatikan (ZOHO_ENABLED=false).');
         }
 
+        return $this->requestAccessToken();
+    }
+
+    private function requestAccessToken(): string
+    {
         return Cache::remember('zoho_access_token', 3500, function () {
             $response = Http::asForm()->post('https://accounts.zoho.com/oauth/v2/token', [
                 'refresh_token' => config('services.zoho.refresh_token', env('ZOHO_REFRESH_TOKEN')),
@@ -404,6 +530,32 @@ class ZohoService
      */
     public function createOrderToPaymentFlow(Order $order)
     {
+        // Dikunci per order: job, tombol admin, dan sync Jubelio tidak boleh membuat dokumen dobel.
+        return Cache::lock('zoho-order:' . $order->id, 300)->block(120, function () use ($order) {
+            $order->refresh();
+            $this->runOrderToPaymentFlow($order);
+        });
+    }
+
+    /**
+     * Metode bayar order → nama Payment Mode di Zoho Books (Settings > Payment Modes).
+     */
+    public static function paymentModeFor(?string $paymentMethod): string
+    {
+        $method = strtolower(trim((string) $paymentMethod));
+
+        return match (true) {
+            str_contains($method, 'qris') => 'QRIS',
+            str_ends_with($method, '_va') => 'Virtual Account',
+            str_starts_with($method, 'faspay') => 'FASPAY',
+            in_array($method, ['manual_transfer', 'transfer', 'term_of_payment'], true) => 'Bank Transfer',
+            in_array($method, ['cash', 'cod'], true) => 'Cash',
+            default => 'Others',
+        };
+    }
+
+    private function runOrderToPaymentFlow(Order $order): void
+    {
         if (! static::isEnabled()) {
             Log::info('Zoho: sync dilewati karena integrasi Zoho dimatikan (ZOHO_ENABLED=false).', [
                 'order_id' => $order->id,
@@ -599,11 +751,8 @@ class ZohoService
             }
 
             // 3. Create Payment
-            if (!$order->zoho_payment_id && $order->total_amount > 0) {
-                // If payment method exists, maybe map to Zoho payment_mode, fallback to banktransfer
-                $pm = strtolower((string) ($order->payment_method ?? ''));
-                $mode = str_contains($pm, 'va') ? 'banktransfer' : 'cash';
-                if ($order->payment_method === 'faspay_qris') $mode = 'others';
+            if (!$order->zoho_payment_id && $order->total_amount > 0 && $order->payment_status === 'paid') {
+                $mode = self::paymentModeFor($order->payment_method);
 
                 $paymentAmount = ($invoiceBalance > 0 && abs($invoiceBalance - (float) $order->total_amount) < 1.0)
                     ? $invoiceBalance
@@ -614,8 +763,9 @@ class ZohoService
                     'branch_id' => $locationId,
                     'location_id' => $locationId,
                     'payment_mode' => $mode,
+                    'account_id' => config('services.zoho.payment_account_id'),
                     'amount' => $paymentAmount,
-                    'date' => $order->finance_approved_at ? $order->finance_approved_at->format('Y-m-d') : now()->format('Y-m-d'),
+                    'date' => ($order->paid_at ?? $order->finance_approved_at ?? now())->format('Y-m-d'),
                     'invoices' => [
                         [
                             'invoice_id' => $invoiceId,
@@ -634,6 +784,8 @@ class ZohoService
             }
 
             Log::info("Successfully synced Order {$order->order_number} to Zoho (Branch: {$locationId}).");
+
+            \App\Jobs\SyncOrderZohoStockJob::dispatch((string) $order->id);
 
         } catch (\Exception $e) {
             Log::error('Zoho Integration Error: ' . $e->getMessage(), [

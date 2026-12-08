@@ -5,13 +5,14 @@ namespace App\Jobs;
 use App\Models\Order;
 use App\Services\ZohoService;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Log;
 
-class SyncOrderToZohoJob implements ShouldQueue
+class SyncOrderToZohoJob implements ShouldQueue, ShouldBeUnique
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
@@ -20,6 +21,12 @@ class SyncOrderToZohoJob implements ShouldQueue
     // Automatically retry if it fails
     public $tries = 3;
     public $backoff = [30, 120, 300];
+    public $uniqueFor = 600;
+
+    public function uniqueId(): string
+    {
+        return (string) $this->orderId;
+    }
 
     /**
      * Create a new job instance.
