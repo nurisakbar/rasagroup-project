@@ -271,7 +271,7 @@ class AdminManualOrderService
                 'total_amount' => $total,
                 'shipping_address' => $shippingAddressText,
                 'payment_method' => $paymentMethod,
-                'company' => $customer->getFaspayCompany(),
+                'company' => \App\Services\FaspayConfig::companyForWarehouse($warehouse),
                 'payment_status' => $paymentStatus,
                 'order_status' => $orderStatus,
                 'paid_at' => $paidAt,
