@@ -326,6 +326,7 @@ class CheckoutController extends Controller
         'faspay_bsi_va' => (bool) \App\Models\Setting::get('active_faspay_bsi_va', 1),
         'faspay_qris' => (bool) \App\Models\Setting::get('active_faspay_qris', 1),
     ];
+    $faspayActive = \App\Services\FaspayConfig::filterChannels($faspayActive, \App\Services\FaspayConfig::companyForWarehouse($sourceWarehouse));
 
  // Rekening distributor (subdist & outlet milik distributor). Subdist milik distributor hanya bisa transfer.
     $paymentDistributor = Auth::user()->paymentDistributor();
@@ -543,6 +544,7 @@ class CheckoutController extends Controller
             'faspay_bsi_va' => (bool) \App\Models\Setting::get('active_faspay_bsi_va', 1),
             'faspay_qris' => (bool) \App\Models\Setting::get('active_faspay_qris', 1),
         ];
+        $faspayActive = \App\Services\FaspayConfig::filterChannels($faspayActive, \App\Services\FaspayConfig::companyForWarehouse($sourceWarehouse));
 
         $endTime = microtime(true);
         Log::info('[checkout.calculate-shipping] PERFORMANCE_METRICS', [
@@ -938,6 +940,10 @@ class CheckoutController extends Controller
             return back()->with('error', 'Keranjang memiliki produk dari hub yang berbeda.');
         }
 
+        if (! \App\Services\FaspayConfig::isChannelAvailable((string) $request->payment_method, \App\Services\FaspayConfig::companyForWarehouse($sourceWarehouse))) {
+            return back()->withInput()->with('error', 'Bank Virtual Account ini belum tersedia untuk pesanan Anda. Silakan pilih metode pembayaran lain.');
+        }
+
         // Semua harga order ini mengikuti harga master hub pengirim.
         PricingContext::current()->useWarehouse($sourceWarehouse->id);
 
@@ -1273,7 +1279,7 @@ class CheckoutController extends Controller
                 'payment_distributor_id' => $paidToDistributor ? $paymentDistributor->id : null,
                 'payment_term_days' => $isDistributorTop ? (int) $request->top_days : null,
                 'payment_due_at' => $isDistributorTop ? now()->addDays((int) $request->top_days)->toDateString() : null,
-                'company' => $user->getFaspayCompany(),
+                'company' => \App\Services\FaspayConfig::companyForWarehouse($sourceWarehouse),
                 'payment_status' => (($request->payment_method === 'term_of_payment' && $isFinanceApproved) || $isDistributorTop) ? 'term_of_payment' : 'pending',
                 'order_status' => 'pending',
                 'notes' => $orderNotes,
@@ -1510,7 +1516,7 @@ class CheckoutController extends Controller
                         Log::info('Faspay Static VA generated', ['order_id' => $order->id, 'va' => $vaNumber, 'company' => $orderCompany]);
                     }
                 } else {
-                    $faspayService = new \App\Services\FaspayService();
+                    $faspayService = new \App\Services\FaspayService($order->company);
                     
                     $invoice = $faspayService->createBill($order, $user);
 
@@ -1653,6 +1659,7 @@ class CheckoutController extends Controller
             'faspay_bsi_va' => filter_var(\App\Models\Setting::get('active_faspay_bsi_va', 1), FILTER_VALIDATE_BOOLEAN),
             'faspay_qris' => filter_var(\App\Models\Setting::get('active_faspay_qris', 1), FILTER_VALIDATE_BOOLEAN),
         ];
+        $faspayActive = \App\Services\FaspayConfig::filterChannels($faspayActive, ($order->company ?: \App\Services\FaspayConfig::getDefaultCompany()));
 
         return view('checkout.success', compact('order', 'faspayActive'));
     }
