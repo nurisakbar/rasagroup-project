@@ -142,7 +142,7 @@ class FaspaySnapService
                 'billDate' => now()->timezone('Asia/Jakarta')->format('Y-m-d\TH:i:sP'),
                 'billDescription' => 'Payment #' . $order->order_number,
                 'channelCode' => '715',
-                'phoneNo' => $order->user->phone ?? '081234567890'
+                'phoneNo' => self::sanitizePhoneNo($order->user?->phone)
             ]
         ];
 
@@ -199,6 +199,25 @@ class FaspaySnapService
     }
 
     /**
+     * Normalisasi nomor telepon untuk field additionalInfo.phoneNo Faspay SNAP (hanya digit, format 08..., maks 15 digit).
+     * Mencegah error 4004702 "Invalid Field Format additionalInfo.phoneNo" akibat spasi, tanda +, atau tanda hubung.
+     */
+    public static function sanitizePhoneNo(?string $phone): string
+    {
+        $digits = preg_replace('/\D+/', '', (string) $phone);
+
+        if ($digits === '' || strlen($digits) < 8) {
+            return '081234567890';
+        }
+
+        if (str_starts_with($digits, '62')) {
+            $digits = '0' . substr($digits, 2);
+        }
+
+        return substr($digits, 0, 15);
+    }
+
+    /**
      * Generate Standalone QRIS (Decoupled from local Order model, suitable for external apps)
      *
      * @param string $referenceNo Unique reference number from external app
@@ -228,7 +247,7 @@ class FaspaySnapService
                 'billDate' => now()->timezone('Asia/Jakarta')->format('Y-m-d\TH:i:sP'),
                 'billDescription' => substr($options['description'] ?? ('Payment #' . $referenceNo), 0, 50),
                 'channelCode' => $channelCode,
-                'phoneNo' => $options['customer_phone'] ?? '081234567890'
+                'phoneNo' => self::sanitizePhoneNo($options['customer_phone'] ?? null)
             ]
         ];
 

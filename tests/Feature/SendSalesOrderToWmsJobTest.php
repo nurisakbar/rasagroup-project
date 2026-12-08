@@ -75,21 +75,55 @@ class SendSalesOrderToWmsJobTest extends TestCase
         });
     }
 
-    public function test_first_send_has_no_is_update_field(): void
+    public function test_first_send_sets_is_update_false(): void
     {
-        $this->order->forceFill(['wms_so_status' => null])->save();
+        $this->order->forceFill(['wms_so_status' => null, 'wms_so_failure_reason' => null])->save();
         $this->fakeWms([Http::response(['data' => ['status' => 'QUEUED']], 201)]);
 
         (new SendSalesOrderToWmsJob($this->order))->handle(app(WmsService::class));
 
         $this->assertCount(1, $this->sent);
-        $this->assertArrayNotHasKey('is_update', $this->sent[0]);
+        $this->assertFalse($this->sent[0]['is_update']);
+        $this->assertSame('QUEUED', $this->order->fresh()->wms_so_status);
+    }
+
+    public function test_resend_sets_is_update_false_when_previous_failure_says_belum_pernah_dikirim(): void
+    {
+        $this->order->forceFill([
+            'wms_so_status' => 'FAILED',
+            'wms_so_failure_reason' => 'Sales Order '.$this->order->order_number.' belum pernah dikirim.',
+        ])->save();
+        $this->fakeWms([Http::response(['data' => ['status' => 'QUEUED']], 201)]);
+
+        (new SendSalesOrderToWmsJob($this->order))->handle(app(WmsService::class));
+
+        $this->assertCount(1, $this->sent);
+        $this->assertFalse($this->sent[0]['is_update']);
+        $this->assertSame('QUEUED', $this->order->fresh()->wms_so_status);
+    }
+
+    public function test_resend_retries_with_is_update_false_when_wms_responds_belum_pernah_dikirim(): void
+    {
+        $this->order->forceFill([
+            'wms_so_status' => 'FAILED',
+            'wms_so_failure_reason' => 'Previous error',
+        ])->save();
+        $this->fakeWms([
+            Http::response(['message' => 'Sales Order '.$this->order->order_number.' belum pernah dikirim.'], 400),
+            Http::response(['data' => ['status' => 'QUEUED']], 201),
+        ]);
+
+        (new SendSalesOrderToWmsJob($this->order))->handle(app(WmsService::class));
+
+        $this->assertCount(2, $this->sent);
+        $this->assertTrue($this->sent[0]['is_update']);
+        $this->assertFalse($this->sent[1]['is_update']);
         $this->assertSame('QUEUED', $this->order->fresh()->wms_so_status);
     }
 
     public function test_resend_retries_without_is_update_when_wms_rejects_it(): void
     {
-        $this->order->forceFill(['wms_so_status' => 'FAILED'])->save();
+        $this->order->forceFill(['wms_so_status' => 'FAILED', 'wms_so_failure_reason' => null])->save();
         $this->fakeWms([
             Http::response(['message' => ['property is_update should not exist'], 'statusCode' => 400], 400),
             Http::response(['data' => ['status' => 'QUEUED']], 201),

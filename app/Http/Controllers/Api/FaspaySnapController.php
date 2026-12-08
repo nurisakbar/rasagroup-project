@@ -377,7 +377,12 @@ class FaspaySnapController extends Controller
         Log::debug('Faspay SNAP Webhook: Payment status resolution', ['raw_status' => $status, 'resolved_isPaid' => $isPaid, 'order_current_status' => $order->payment_status]);
 
         if ($isPaid && $order->payment_status !== 'paid') {
+            // Pembayaran masuk setelah order dibatalkan otomatis (mis. QRIS dibayar telat): aktifkan lagi, stok/batch diabaikan.
+            if ($order->order_status === 'cancelled') {
+                Log::warning('Faspay webhook: late payment on cancelled order, reactivating', ['order_id' => $order->id, 'order_number' => $order->order_number]);
+            }
             $order->payment_status = 'paid';
+            $order->paid_at = $order->paid_at ?: now();
             $order->order_status = 'processing';
             
             if (!str_starts_with((string)$order->order_number, 'WSUAT')) {
@@ -566,7 +571,12 @@ class FaspaySnapController extends Controller
         }
 
         if ($isPaid && $order->payment_status !== 'paid') {
+            // Pembayaran masuk setelah order dibatalkan otomatis (mis. QRIS dibayar telat): aktifkan lagi, stok/batch diabaikan.
+            if ($order->order_status === 'cancelled') {
+                Log::warning('Faspay webhook: late payment on cancelled order, reactivating', ['order_id' => $order->id, 'order_number' => $order->order_number]);
+            }
             $order->payment_status = 'paid';
+            $order->paid_at = $order->paid_at ?: now();
             $order->order_status = 'processing';
             
             if (!str_starts_with((string)$order->order_number, 'WSUAT')) {
@@ -680,7 +690,12 @@ class FaspaySnapController extends Controller
                         }
 
                         if ($isPaid && $order->payment_status !== 'paid') {
+                            // Pembayaran masuk setelah order dibatalkan otomatis (mis. QRIS dibayar telat): aktifkan lagi, stok/batch diabaikan.
+                            if ($order->order_status === 'cancelled') {
+                                Log::warning('Faspay webhook: late payment on cancelled order, reactivating', ['order_id' => $order->id, 'order_number' => $order->order_number]);
+                            }
                             $order->payment_status = 'paid';
+                            $order->paid_at = $order->paid_at ?: now();
                             $order->order_status = 'processing';
                             
                             if (!str_starts_with((string)$order->order_number, 'WSUAT')) {
