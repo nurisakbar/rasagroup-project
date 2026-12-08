@@ -786,15 +786,6 @@ class User extends Authenticatable implements MustVerifyEmail
         return $query->where('role', self::ROLE_SALES)->whereNull('distributor_id');
     }
 
-    public function getFaspayCompany(): string
-    {
-        if ($this->isDistributor()) {
-            return \App\Services\FaspayConfig::COMPANY_MCR;
-        }
-
-        return \App\Services\FaspayConfig::getDefaultCompany();
-    }
-
     /**
      * Rekening bank untuk penarikan poin afiliasi / syarat daftar Affiliator (bukan data distributor).
      */
