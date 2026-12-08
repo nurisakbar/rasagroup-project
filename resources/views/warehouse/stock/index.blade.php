@@ -143,6 +143,9 @@
                                             <div style="margin-top: 6px; font-size: 11px; color: #555;">
                                                 @foreach($qadBatches as $batch)
                                                     <div>
+                                                        @if(count($stock->product->getAllCodes()) > 1 && !empty($batch['_item_code']))
+                                                            <small class="text-muted">[{{ $batch['_item_code'] }}]</small>
+                                                        @endif
                                                         <em>Batch: {{ $batch['lot_serial'] }}
                                                         @if(!empty($batch['expired']))
                                                             - Exp: {{ $batch['expired'] }}
@@ -154,7 +157,14 @@
                                             </div>
                                         @endif
                                     </td>
-                                    <td><code>{{ $stock->product->code ?: '-' }}</code></td>
+                                    <td>
+                                        <code>{{ $stock->product->code ?: '-' }}</code>
+                                        @if(!empty($stock->product->alternate_codes) && is_array($stock->product->alternate_codes))
+                                            @foreach($stock->product->alternate_codes as $altCode)
+                                                <br><code style="background: #f4f4f4; border: 1px solid #ddd; margin-top:2px; display:inline-block; color: #666;">{{ $altCode }}</code>
+                                            @endforeach
+                                        @endif
+                                    </td>
                                     <td data-order="{{ (float) $stock->product->price }}">Rp {{ number_format($stock->product->price, 0, ',', '.') }}</td>
                                     <td class="text-center" data-order="{{ (int) $stock->stock }}">
                                         @if($stock->stock <= 10)
