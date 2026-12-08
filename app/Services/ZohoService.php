@@ -537,6 +537,23 @@ class ZohoService
         });
     }
 
+    /**
+     * Metode bayar order → nama Payment Mode di Zoho Books (Settings > Payment Modes).
+     */
+    public static function paymentModeFor(?string $paymentMethod): string
+    {
+        $method = strtolower(trim((string) $paymentMethod));
+
+        return match (true) {
+            str_contains($method, 'qris') => 'QRIS',
+            str_ends_with($method, '_va') => 'Virtual Account',
+            str_starts_with($method, 'faspay') => 'FASPAY',
+            in_array($method, ['manual_transfer', 'transfer', 'term_of_payment'], true) => 'Bank Transfer',
+            in_array($method, ['cash', 'cod'], true) => 'Cash',
+            default => 'Others',
+        };
+    }
+
     private function runOrderToPaymentFlow(Order $order): void
     {
         if (! static::isEnabled()) {
@@ -735,10 +752,7 @@ class ZohoService
 
             // 3. Create Payment
             if (!$order->zoho_payment_id && $order->total_amount > 0 && $order->payment_status === 'paid') {
-                // If payment method exists, maybe map to Zoho payment_mode, fallback to banktransfer
-                $pm = strtolower((string) ($order->payment_method ?? ''));
-                $mode = str_contains($pm, 'va') ? 'banktransfer' : 'cash';
-                if ($order->payment_method === 'faspay_qris') $mode = 'others';
+                $mode = self::paymentModeFor($order->payment_method);
 
                 $paymentAmount = ($invoiceBalance > 0 && abs($invoiceBalance - (float) $order->total_amount) < 1.0)
                     ? $invoiceBalance
