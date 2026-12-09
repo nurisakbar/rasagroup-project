@@ -185,6 +185,61 @@ class ZohoService
     }
 
     /**
+     * Batch Zoho per produk di satu lokasi, dalam bentuk yang sama dengan batch WMS
+     * (lot_serial, qty, expired) agar bisa dialokasikan FEFO saat order dibuat. Hanya membaca;
+     * item tidak dibuat di Zoho bila belum ada.
+     *
+     * @param  iterable<\App\Models\Product>  $products
+     * @return array<string, array<int, array{lot_serial: string, qty: float, expired: ?string}>>  KODE (huruf besar) => batch
+     */
+    public function batchesForProducts(string $locationId, iterable $products, int $minShelfLifeMonths = 0): array
+    {
+        $minExpiry = $minShelfLifeMonths > 0 ? now()->addMonthsNoOverflow($minShelfLifeMonths)->startOfDay() : null;
+        $out = [];
+
+        foreach ($products as $product) {
+            $itemId = $product->zoho_item_id ?: $this->findItemIdBySku((string) $product->code);
+            if (! $itemId) {
+                continue;
+            }
+
+            $batches = [];
+            foreach ($this->getItemBatchesAtLocation((string) $itemId, $locationId) as $b) {
+                if ($minExpiry && $b['expiry_date'] && \Illuminate\Support\Carbon::parse($b['expiry_date'])->lt($minExpiry)) {
+                    continue;
+                }
+                $batches[] = ['lot_serial' => $b['batch_number'], 'qty' => $b['qty'], 'expired' => $b['expiry_date']];
+            }
+
+            if ($batches) {
+                foreach ($product->getAllCodes() as $code) {
+                    $out[strtoupper(trim((string) $code))] = $batches;
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    private function findItemIdBySku(string $sku): ?string
+    {
+        if (trim($sku) === '') {
+            return null;
+        }
+
+        try {
+            return Http::withToken($this->requestAccessToken())->timeout(30)
+                ->get("{$this->apiDomain}/inventory/v1/items", ['sku' => $sku, 'organization_id' => $this->orgId])
+                ->throw()
+                ->json('items.0.item_id');
+        } catch (\Throwable $e) {
+            Log::warning('Zoho: gagal mencari item untuk batch', ['sku' => $sku, 'error' => $e->getMessage()]);
+
+            return null;
+        }
+    }
+
+    /**
      * Stok "tersedia untuk dijual" di satu lokasi, untuk item Zoho tertentu. Hanya membaca.
      *
      * @param  array<int, string>  $itemIds

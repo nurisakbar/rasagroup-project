@@ -446,6 +446,14 @@ class Warehouse extends Model
     }
 
     /**
+     * Asal data batch saat order dibuat: 'zoho' bila Sumber Stok gudang = Zoho, selain itu 'wms'.
+     */
+    public function batchSource(): string
+    {
+        return $this->stock_source === 'zoho' ? 'zoho' : 'wms';
+    }
+
+    /**
      * Sumber Stok = Zoho: berlaku untuk pembelian outlet dari gudang order outlet.
      */
     public function usesZohoStock(?User $user = null): bool
