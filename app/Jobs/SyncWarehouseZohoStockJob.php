@@ -35,8 +35,16 @@ class SyncWarehouseZohoStockJob implements ShouldQueue
     /** @return array{status: string, percent: int, message: string, updated_at: int} */
     public static function progress(string $warehouseId): array
     {
-        return Cache::get(self::progressKey($warehouseId))
+        $p = Cache::get(self::progressKey($warehouseId))
             ?? ['status' => 'idle', 'percent' => 0, 'message' => '', 'updated_at' => 0];
+
+        // Tanpa kabar > 10 menit: proses dianggap macet (worker mati), agar layar tidak menunggu selamanya.
+        if (in_array($p['status'], ['queued', 'running'], true) && (time() - $p['updated_at']) >= 600) {
+            $p['status'] = 'failed';
+            $p['message'] = 'Proses penarikan stok Zoho tidak merespons. Silakan coba lagi.';
+        }
+
+        return $p;
     }
 
     public static function setProgress(string $warehouseId, string $status, int $percent, string $message): void
@@ -105,6 +113,16 @@ class SyncWarehouseZohoStockJob implements ShouldQueue
 
     public function failed(\Throwable $e): void
     {
+        // Antrean database melepas job yang sedang berjalan > retry_after (90 dtk) sehingga worker lain
+        // mencobanya lagi dan gagal "attempted too many times", padahal proses pertama masih jalan.
+        // Jangan menandai gagal selama proses aslinya masih melapor progres.
+        $p = self::progress($this->warehouseId);
+        if ($p['status'] === 'running' && (time() - $p['updated_at']) < 120) {
+            Log::warning('Zoho stock sync: percobaan ulang antrean diabaikan, proses asli masih berjalan', ['warehouse_id' => $this->warehouseId]);
+
+            return;
+        }
+
         Log::error('Warehouse Zoho stock sync job failed', ['warehouse_id' => $this->warehouseId, 'error' => $e->getMessage()]);
         self::setProgress($this->warehouseId, 'failed', 0, 'Proses penarikan stok Zoho berhenti: '.$e->getMessage());
     }

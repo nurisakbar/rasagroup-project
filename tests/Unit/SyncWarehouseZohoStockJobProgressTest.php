@@ -30,4 +30,23 @@ class SyncWarehouseZohoStockJobProgressTest extends TestCase
         Job::setProgress('w2', 'done', 100, 'ok');
         $this->assertFalse(Job::isRunning('w2'));
     }
+
+    #[Test]
+    public function percobaan_ulang_antrean_tidak_menandai_gagal_saat_proses_asli_masih_jalan(): void
+    {
+        Job::setProgress('w3', 'running', 40, 'Mengambil batch');
+        (new Job('w3'))->failed(new \RuntimeException('has been attempted too many times'));
+        $this->assertSame('running', Job::progress('w3')['status']);
+
+        Cache::put(Job::progressKey('w3'), ['status' => 'running', 'percent' => 40, 'message' => '', 'updated_at' => time() - 300], 60);
+        (new Job('w3'))->failed(new \RuntimeException('mati'));
+        $this->assertSame('failed', Job::progress('w3')['status']);
+    }
+
+    #[Test]
+    public function progres_macet_dilaporkan_gagal(): void
+    {
+        Cache::put(Job::progressKey('w4'), ['status' => 'running', 'percent' => 10, 'message' => '', 'updated_at' => time() - 900], 60);
+        $this->assertSame('failed', Job::progress('w4')['status']);
+    }
 }
