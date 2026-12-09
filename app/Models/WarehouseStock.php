@@ -20,12 +20,14 @@ class WarehouseStock extends Model
         'stock',
         'zoho_stock',
         'zoho_synced_at',
+        'zoho_batches',
     ];
 
     protected $casts = [
         'stock' => 'integer',
         'zoho_stock' => 'float',
         'zoho_synced_at' => 'datetime',
+        'zoho_batches' => 'array',
     ];
 
     /**
