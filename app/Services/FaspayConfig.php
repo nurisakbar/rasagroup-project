@@ -105,6 +105,14 @@ class FaspayConfig
     }
 
     /**
+     * Nama merchant yang tampil di aplikasi pembayaran pembeli (panduan QRIS): RDI "Rasa Group", MCR "Rasa Group - MCR".
+     */
+    public static function merchantDisplayName(?string $company = null): string
+    {
+        return $company === self::COMPANY_MCR ? 'Rasa Group - MCR' : 'Rasa Group';
+    }
+
+    /**
      * Get VA prefix for specific payment method and company.
      */
     public static function getVaPrefix(string $paymentMethod, ?string $company = null, ?string $forcedEnv = null): string
