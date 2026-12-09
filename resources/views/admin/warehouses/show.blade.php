@@ -241,7 +241,8 @@
                                                         }
                                                     }
                                                 @endphp
-                                                @if(count($productBatches) > 0)
+                                                @php $batchFromZoho = $warehouse->stock_source === 'zoho'; @endphp
+                                                @if(! $batchFromZoho && count($productBatches) > 0)
                                                     <div style="margin-top: 5px;">
                                                         @foreach($productBatches as $batch)
                                                             <div>
@@ -256,7 +257,7 @@
                                                         @endforeach
                                                     </div>
                                                 @endif
-                                                @if(!empty($stock->zoho_batches))
+                                                @if($batchFromZoho && !empty($stock->zoho_batches))
                                                     <div style="margin-top: 5px;">
                                                         @foreach($stock->zoho_batches as $zb)
                                                             <div>
