@@ -884,9 +884,21 @@ class Order extends Model
         return (bool) $this->fulfilled_by_distributor;
     }
 
+    /**
+     * Gudang pengirim bersumber stok Zoho Inventory: sales order tidak dikirim ke QAD maupun WMS.
+     */
+    public function shipsFromZohoStockWarehouse(): bool
+    {
+        $this->loadMissing('sourceWarehouse');
+
+        return $this->sourceWarehouse?->stock_source === 'zoho';
+    }
+
     public function shouldSyncToWms(): bool
     {
-        return ! $this->skipsExternalSync() && ! $this->shipsFromEcommerceWarehouse();
+        return ! $this->skipsExternalSync()
+            && ! $this->shipsFromEcommerceWarehouse()
+            && ! $this->shipsFromZohoStockWarehouse();
     }
 
     public function shouldSyncToZoho(): bool
@@ -899,7 +911,9 @@ class Order extends Model
      */
     public function shouldSyncToQad(): bool
     {
-        return ! $this->skipsExternalSync() && $this->sourceHubSendsSalesOrdersToQad();
+        return ! $this->skipsExternalSync()
+            && ! $this->shipsFromZohoStockWarehouse()
+            && $this->sourceHubSendsSalesOrdersToQad();
     }
 
     /**
@@ -926,7 +940,8 @@ class Order extends Model
             ->where('order_status', '!=', 'cancelled')
             ->whereNull('qad_so_number')
             ->whereHas('sourceWarehouse', function ($q) {
-                $q->whereRaw("UPPER(TRIM(COALESCE(qad_location_code, ''))) LIKE 'FG%'");
+                $q->whereRaw("UPPER(TRIM(COALESCE(qad_location_code, ''))) LIKE 'FG%'")
+                    ->where(fn ($z) => $z->whereNull('stock_source')->orWhere('stock_source', '!=', 'zoho'));
             })
             ->where(function ($q) {
                 $q->whereNull('qad_sync_history')
@@ -945,6 +960,7 @@ class Order extends Model
             ->where('finance_approved', true)
             ->where('order_status', '!=', 'cancelled')
             ->whereDoesntHave('sourceWarehouse', fn ($w) => $w->ecommerce())
+            ->whereDoesntHave('sourceWarehouse', fn ($w) => $w->where('stock_source', 'zoho'))
             ->where(function ($q) {
                 $q->whereNull('wms_so_status')
                     ->orWhereRaw('UPPER(wms_so_status) = ?', ['FAILED']);

@@ -241,7 +241,8 @@
                                                         }
                                                     }
                                                 @endphp
-                                                @if(count($productBatches) > 0)
+                                                @php $batchFromZoho = $warehouse->stock_source === 'zoho'; @endphp
+                                                @if(! $batchFromZoho && count($productBatches) > 0)
                                                     <div style="margin-top: 5px;">
                                                         @foreach($productBatches as $batch)
                                                             <div>
@@ -252,6 +253,21 @@
                                                                 @endif
                                                                 </em> 
                                                                 - Jumlah : {{ number_format($batch['qty']) }}
+                                                            </div>
+                                                        @endforeach
+                                                    </div>
+                                                @endif
+                                                @if($batchFromZoho && !empty($stock->zoho_batches))
+                                                    <div style="margin-top: 5px;">
+                                                        @foreach($stock->zoho_batches as $zb)
+                                                            <div>
+                                                                <small class="label label-info">Zoho</small>
+                                                                <em>Batch : {{ $zb['batch_number'] }}
+                                                                @if(!empty($zb['expiry_date']))
+                                                                    - Expired : {{ $zb['expiry_date'] }}
+                                                                @endif
+                                                                </em>
+                                                                - Jumlah : {{ rtrim(rtrim(number_format($zb['qty'], 2, ',', '.'), '0'), ',') }}
                                                             </div>
                                                         @endforeach
                                                     </div>

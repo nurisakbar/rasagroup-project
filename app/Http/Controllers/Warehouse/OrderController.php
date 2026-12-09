@@ -1046,6 +1046,13 @@ class OrderController extends Controller
 
     public function syncWms(Order $order)
     {
+        if (! $order->shouldSyncToWms()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Order ini tidak dikirim ke WMS (gudang ecommerce, Sumber Stok Zoho, atau dipenuhi distributor).',
+            ], 422);
+        }
+
         $this->authorizeWarehouseOrder($order);
 
         if (empty(config('services.wms.api_url')) || empty(config('services.wms.api_key'))) {
