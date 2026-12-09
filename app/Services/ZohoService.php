@@ -118,7 +118,7 @@ class ZohoService
                 foreach ($item['locations'] ?? [] as $location) {
                     if ((string) $location['location_id'] === $locationId) {
                         $sku = strtoupper(trim((string) $item['sku']));
-                        $stock[$sku] = (float) ($location['location_available_for_sale_stock'] ?? 0);
+                        $stock[$sku] = self::physicalAvailableStock($location);
                         if ($stock[$sku] > 0) {
                             $withStock[$sku] = (string) $item['item_id'];
                         }
@@ -139,6 +139,21 @@ class ZohoService
         }
 
         return $stock;
+    }
+
+    /**
+     * Stok fisik "tersedia untuk dijual" satu lokasi dari baris `locations` itemdetails Zoho.
+     * Stok Fisik (location_actual_available_for_sale_stock) yang dipakai, sama dengan tab
+     * "Physical Stock" di Zoho; stok akuntansi baru bertambah setelah bill dan bisa 0 padahal barang ada.
+     * Bila field fisik tidak ada, jatuh ke stok akuntansi.
+     *
+     * @param  array<string, mixed>  $location
+     */
+    public static function physicalAvailableStock(array $location): float
+    {
+        return (float) ($location['location_actual_available_for_sale_stock']
+            ?? $location['location_available_for_sale_stock']
+            ?? 0);
     }
 
     /**
@@ -257,7 +272,7 @@ class ZohoService
             foreach ($items as $item) {
                 foreach ($item['locations'] ?? [] as $location) {
                     if ((string) $location['location_id'] === $locationId) {
-                        $stock[(string) $item['item_id']] = (float) ($location['location_available_for_sale_stock'] ?? 0);
+                        $stock[(string) $item['item_id']] = self::physicalAvailableStock($location);
                     }
                 }
             }
