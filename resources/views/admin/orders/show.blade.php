@@ -1375,10 +1375,15 @@
                                     @else
                                         <span class="text-muted" id="wms-so-empty">Belum dikirim ke WMS</span>
                                     @endif
+                                    @if(! $order->shouldSyncToWms())
+                                        <div class="text-muted" style="margin-top: 4px;"><small>Order ini tidak dikirim ke WMS (gudang ecommerce / Sumber Stok Zoho).</small></div>
+                                    @endif
                                     <div style="margin-top: 8px;">
+                                        @if($order->shouldSyncToWms())
                                         <button type="button" class="btn btn-xs btn-success" id="btn-send-wms">
                                             <i class="fa fa-paper-plane"></i> Kirim ke WMS
                                         </button>
+                                        @endif
                                         @if($order->wms_so_status)
                                             <form action="{{ route('admin.orders.check-wms', $order) }}" method="POST" style="display:inline;" onsubmit="this.querySelector('button').disabled=true; this.querySelector('button').innerHTML='<i class=&quot;fa fa-spinner fa-spin&quot;></i> Memeriksa...';">
                                                 @csrf
