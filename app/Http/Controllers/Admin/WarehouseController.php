@@ -976,49 +976,26 @@ class WarehouseController extends Controller
     }
 
     /**
-     * Tarik stock batch satu hub dari WMS lalu simpan ke qad_inventories.
+     * Mulai tarik stok + batch Zoho satu hub di background (job); progres lewat syncStockZohoProgress.
      */
     public function syncStockZoho(Warehouse $warehouse)
     {
-        set_time_limit(180);
-        $back = redirect()->route('admin.warehouses.show', [$warehouse, 'tab' => 'stock']);
-
         if (! $warehouse->zoho_inventory_location_id) {
-            return $back->with('error', 'Lokasi Zoho Inventory pada hub ini belum dipilih.');
+            return response()->json(['success' => false, 'message' => 'Lokasi Zoho Inventory pada hub ini belum dipilih.'], 422);
         }
 
-        $stocks = WarehouseStock::with('product:id,code')->where('warehouse_id', $warehouse->id)->get();
-
-        try {
-            $zohoBatches = [];
-            $zohoStock = app(\App\Services\ZohoService::class)->getLocationStockBySku(
-                (string) $warehouse->zoho_inventory_location_id,
-                $stocks->pluck('product.code')->filter()->all(),
-                $zohoBatches
-            );
-        } catch (\Throwable $e) {
-            Log::error('Warehouse Zoho stock sync failed', ['warehouse_id' => $warehouse->id, 'error' => $e->getMessage()]);
-
-            return $back->with('error', 'Gagal menarik stok dari Zoho Inventory.');
+        $id = (string) $warehouse->id;
+        if (! \App\Jobs\SyncWarehouseZohoStockJob::isRunning($id)) {
+            \App\Jobs\SyncWarehouseZohoStockJob::setProgress($id, 'queued', 0, 'Menunggu antrean');
+            \App\Jobs\SyncWarehouseZohoStockJob::dispatch($id);
         }
 
-        $reserved = WarehouseStock::reservedNotInZoho((string) $warehouse->id);
-        $now = now();
-        $matched = 0;
-        foreach ($stocks as $stock) {
-            $sku = strtoupper(trim((string) $stock->product?->code));
-            $qty = $zohoStock[$sku] ?? null;
-            $matched += $qty === null ? 0 : 1;
-            $qty = $qty === null ? null : $qty - ($reserved[$stock->product_id] ?? 0);
-            // toBase(): updated_at tidak berubah, urutan daftar stok tetap.
-            WarehouseStock::whereKey($stock->id)->toBase()->update([
-                'zoho_stock' => $qty,
-                'zoho_synced_at' => $now,
-                'zoho_batches' => isset($zohoBatches[$sku]) ? json_encode($zohoBatches[$sku]) : null,
-            ]);
-        }
+        return response()->json(['success' => true] + \App\Jobs\SyncWarehouseZohoStockJob::progress($id));
+    }
 
-        return $back->with('success', "Stok Zoho ditarik: {$matched} produk cocok, ".($stocks->count() - $matched).' tidak ditemukan di Zoho.');
+    public function syncStockZohoProgress(Warehouse $warehouse)
+    {
+        return response()->json(\App\Jobs\SyncWarehouseZohoStockJob::progress((string) $warehouse->id));
     }
 
     public function syncStockWms(Warehouse $warehouse)

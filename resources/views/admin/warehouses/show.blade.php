@@ -171,12 +171,9 @@
                                         <i class="fa fa-plus-circle"></i> Sinkron Produk
                                     </button>
                                 </form>
-                                <form action="{{ route('admin.warehouses.sync-stock-zoho', $warehouse) }}" method="POST" style="display: inline-block; margin-right: 5px;" onsubmit="this.querySelector('button').disabled = true;">
-                                    @csrf
-                                    <button type="submit" class="btn btn-warning" @if(empty($warehouse->zoho_inventory_location_id)) disabled title="Pilih Lokasi Zoho Inventory di menu Edit Hub" @endif>
-                                        <i class="fa fa-cloud-download"></i> Tarik Stok Zoho
-                                    </button>
-                                </form>
+                                <button type="button" class="btn btn-warning" id="btnSyncZoho" style="margin-right: 5px;" @if(empty($warehouse->zoho_inventory_location_id)) disabled title="Pilih Lokasi Zoho Inventory di menu Edit Hub" @endif>
+                                    <i class="fa fa-cloud-download"></i> Tarik Stok Zoho
+                                </button>
                                 <button type="button" class="btn btn-primary" id="btnSyncWms" @if(empty($wmsLocationCode)) disabled title="Lokasi WMS belum diisi" @endif>
                                     <i class="fa fa-refresh"></i> Sinkronisasi WMS
                                 </button>
@@ -566,6 +563,23 @@
     </div>
     @endforeach
 
+    <div class="modal fade" id="zohoSyncModal" tabindex="-1" role="dialog" data-backdrop="static" data-keyboard="false">
+        <div class="modal-dialog" role="document" style="margin-top: 15%;">
+            <div class="modal-content">
+                <div class="modal-body" style="padding: 28px 24px;">
+                    <h4 style="margin-top: 0; font-weight: 600;"><i class="fa fa-cloud-download text-warning"></i> Menarik stok &amp; batch dari Zoho</h4>
+                    <div class="progress" style="margin: 18px 0 8px;">
+                        <div id="zohoSyncBar" class="progress-bar progress-bar-warning progress-bar-striped active" role="progressbar" style="width: 0%; min-width: 2em;">0%</div>
+                    </div>
+                    <p class="text-muted" id="zohoSyncMessage" style="margin-bottom: 0;">Menunggu antrean...</p>
+                    <div class="text-right" id="zohoSyncClose" style="display: none; margin-top: 12px;">
+                        <button type="button" class="btn btn-default" onclick="$('#zohoSyncModal').modal('hide');">Tutup</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <div class="modal fade" id="wmsSyncModal" tabindex="-1" role="dialog" data-backdrop="static" data-keyboard="false">
         <div class="modal-dialog modal-sm" role="document" style="margin-top: 18%;">
             <div class="modal-content text-center">
@@ -591,6 +605,73 @@
         </script>
         @endpush
     @endif
+
+    @push('scripts')
+    <script>
+        $(document).ready(function() {
+            var zohoStartUrl = @json(route('admin.warehouses.sync-stock-zoho', $warehouse));
+            var zohoProgressUrl = @json(route('admin.warehouses.sync-stock-zoho-progress', $warehouse));
+            var zohoTimer = null;
+            var csrf = $('meta[name="csrf-token"]').attr('content');
+
+            function zohoRender(p) {
+                var pct = Math.round(p.percent || 0);
+                $('#zohoSyncBar').css('width', pct + '%').text(pct + '%');
+                $('#zohoSyncMessage').text(p.message || '');
+            }
+
+            function zohoFinish(p) {
+                clearInterval(zohoTimer);
+                $('#zohoSyncBar').removeClass('active progress-bar-striped');
+                if (p.status === 'done') {
+                    $('#zohoSyncBar').removeClass('progress-bar-warning').addClass('progress-bar-success');
+                    setTimeout(function () { window.location.reload(); }, 1200);
+                } else {
+                    $('#zohoSyncBar').removeClass('progress-bar-warning').addClass('progress-bar-danger');
+                    $('#zohoSyncClose').show();
+                    $('#btnSyncZoho').prop('disabled', false);
+                }
+            }
+
+            function zohoPoll() {
+                $.getJSON(zohoProgressUrl, function (p) {
+                    zohoRender(p);
+                    if (p.status === 'done' || p.status === 'failed') { zohoFinish(p); }
+                });
+            }
+
+            function zohoWatch() {
+                $('#zohoSyncModal').modal('show');
+                clearInterval(zohoTimer);
+                zohoTimer = setInterval(zohoPoll, 2000);
+                zohoPoll();
+            }
+
+            $('#btnSyncZoho').on('click', function () {
+                var $btn = $(this);
+                if ($btn.prop('disabled')) { return; }
+                $btn.prop('disabled', true);
+                $('#zohoSyncClose').hide();
+                $('#zohoSyncBar').removeClass('progress-bar-success progress-bar-danger').addClass('progress-bar-warning progress-bar-striped active').css('width', '0%').text('0%');
+                $.ajax({
+                    url: zohoStartUrl, method: 'POST', timeout: 30000,
+                    headers: { 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
+                    success: function () { zohoWatch(); },
+                    error: function (xhr) {
+                        $btn.prop('disabled', false);
+                        var m = (xhr.responseJSON && xhr.responseJSON.message) ? xhr.responseJSON.message : 'Gagal memulai penarikan stok Zoho.';
+                        if (typeof swal === 'function') { swal('Gagal', m, 'error'); } else { alert(m); }
+                    }
+                });
+            });
+
+            // Bila proses sedang berjalan (mis. halaman dibuka ulang), langsung tampilkan progresnya.
+            $.getJSON(zohoProgressUrl, function (p) {
+                if (p.status === 'queued' || p.status === 'running') { $('#btnSyncZoho').prop('disabled', true); zohoWatch(); }
+            });
+        });
+    </script>
+    @endpush
 
     @push('scripts')
     <script>

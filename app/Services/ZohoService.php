@@ -91,8 +91,9 @@ class ZohoService
      * @param  array<int, string>  $codes  kode produk (dicocokkan dengan SKU Zoho)
      * @return array<string, float>  KODE (huruf besar) => qty; SKU yang tidak ada di Zoho tidak dikembalikan
      */
-    public function getLocationStockBySku(string $locationId, array $codes, ?array &$batches = null): array
+    public function getLocationStockBySku(string $locationId, array $codes, ?array &$batches = null, ?callable $progress = null): array
     {
+        $report = fn (int $pct, string $msg) => $progress ? $progress($pct, $msg) : null;
         $wanted = array_flip(array_map(fn ($c) => strtoupper(trim((string) $c)), $codes));
         $http = Http::withToken($this->requestAccessToken())->timeout(60);
         $get = fn (string $path, array $query) => $http
@@ -103,6 +104,7 @@ class ZohoService
         $itemIds = [];
         $page = 1;
         do {
+            $report(min(20, 2 + $page * 2), 'Mengambil daftar item Zoho (halaman '.$page.')');
             $data = $get('items', ['page' => $page++, 'per_page' => 200]);
             foreach ($data['items'] ?? [] as $item) {
                 if (isset($wanted[strtoupper(trim((string) ($item['sku'] ?? '')))])) {
@@ -113,7 +115,9 @@ class ZohoService
 
         $stock = [];
         $withStock = [];
-        foreach (array_chunk($itemIds, 100) as $chunk) {
+        $chunks = array_chunk($itemIds, 100);
+        foreach ($chunks as $ci => $chunk) {
+            $report(20 + (int) round(($ci / max(1, count($chunks))) * 30), 'Mengambil stok per lokasi ('.($ci + 1).'/'.count($chunks).')');
             foreach ($get('itemdetails', ['item_ids' => implode(',', $chunk)])['items'] ?? [] as $item) {
                 foreach ($item['locations'] ?? [] as $location) {
                     if ((string) $location['location_id'] === $locationId) {
@@ -130,7 +134,9 @@ class ZohoService
         // Batch hanya ditarik untuk item yang punya stok di lokasi ini (1 panggilan per item).
         if ($batches !== null) {
             $batches = [];
+            $done = 0;
             foreach ($withStock as $sku => $itemId) {
+                $report(50 + (int) round(($done++ / max(1, count($withStock))) * 45), 'Mengambil batch ('.$done.'/'.count($withStock).' item berstok)');
                 $found = $this->getItemBatchesAtLocation($itemId, $locationId);
                 if ($found) {
                     $batches[$sku] = $found;
@@ -197,6 +203,61 @@ class ZohoService
         }
 
         return $out;
+    }
+
+    /**
+     * Batch Zoho per produk di satu lokasi, dalam bentuk yang sama dengan batch WMS
+     * (lot_serial, qty, expired) agar bisa dialokasikan FEFO saat order dibuat. Hanya membaca;
+     * item tidak dibuat di Zoho bila belum ada.
+     *
+     * @param  iterable<\App\Models\Product>  $products
+     * @return array<string, array<int, array{lot_serial: string, qty: float, expired: ?string}>>  KODE (huruf besar) => batch
+     */
+    public function batchesForProducts(string $locationId, iterable $products, int $minShelfLifeMonths = 0): array
+    {
+        $minExpiry = $minShelfLifeMonths > 0 ? now()->addMonthsNoOverflow($minShelfLifeMonths)->startOfDay() : null;
+        $out = [];
+
+        foreach ($products as $product) {
+            $itemId = $product->zoho_item_id ?: $this->findItemIdBySku((string) $product->code);
+            if (! $itemId) {
+                continue;
+            }
+
+            $batches = [];
+            foreach ($this->getItemBatchesAtLocation((string) $itemId, $locationId) as $b) {
+                if ($minExpiry && $b['expiry_date'] && \Illuminate\Support\Carbon::parse($b['expiry_date'])->lt($minExpiry)) {
+                    continue;
+                }
+                $batches[] = ['lot_serial' => $b['batch_number'], 'qty' => $b['qty'], 'expired' => $b['expiry_date']];
+            }
+
+            if ($batches) {
+                foreach ($product->getAllCodes() as $code) {
+                    $out[strtoupper(trim((string) $code))] = $batches;
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    private function findItemIdBySku(string $sku): ?string
+    {
+        if (trim($sku) === '') {
+            return null;
+        }
+
+        try {
+            return Http::withToken($this->requestAccessToken())->timeout(30)
+                ->get("{$this->apiDomain}/inventory/v1/items", ['sku' => $sku, 'organization_id' => $this->orgId])
+                ->throw()
+                ->json('items.0.item_id');
+        } catch (\Throwable $e) {
+            Log::warning('Zoho: gagal mencari item untuk batch', ['sku' => $sku, 'error' => $e->getMessage()]);
+
+            return null;
+        }
     }
 
     /**
