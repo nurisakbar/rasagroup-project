@@ -1209,7 +1209,22 @@ class CheckoutController extends Controller
             $wmsLocationCode = \App\Services\WmsService::locationCode($sourceWarehouse) ?? ($sourceWarehouse->qad_location_code ?? $sourceWarehouse->kode_hub);
             $wmsBatches = [];
 
-            if ($wmsLocationCode) {
+            // Batch mengikuti Sumber Stok hub: Zoho → batch Zoho Inventory, selain itu → batch WMS.
+            $batchFromZoho = $sourceWarehouse->batchSource() === 'zoho';
+            if ($batchFromZoho) {
+                $wmsLocationCode = trim((string) $sourceWarehouse->zoho_inventory_location_id) ?: null;
+                if ($wmsLocationCode) {
+                    try {
+                        $wmsBatches = app(\App\Services\ZohoService::class)->batchesForProducts(
+                            $wmsLocationCode,
+                            $carts->concat($bonusLines)->pluck('product')->filter()->unique('id'),
+                            $user->shelfLifeMonths()
+                        );
+                    } catch (\Throwable $e) {
+                        Log::error('Zoho batch fetch failed at checkout: ' . $e->getMessage());
+                    }
+                }
+            } elseif ($wmsLocationCode) {
                 try {
                     $cartItemCodes = [];
                     foreach ($carts as $cart) {
