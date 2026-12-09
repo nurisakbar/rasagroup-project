@@ -91,7 +91,7 @@ class ZohoService
      * @param  array<int, string>  $codes  kode produk (dicocokkan dengan SKU Zoho)
      * @return array<string, float>  KODE (huruf besar) => qty; SKU yang tidak ada di Zoho tidak dikembalikan
      */
-    public function getLocationStockBySku(string $locationId, array $codes): array
+    public function getLocationStockBySku(string $locationId, array $codes, ?array &$batches = null): array
     {
         $wanted = array_flip(array_map(fn ($c) => strtoupper(trim((string) $c)), $codes));
         $http = Http::withToken($this->requestAccessToken())->timeout(60);
@@ -112,17 +112,76 @@ class ZohoService
         } while (! empty($data['page_context']['has_more_page']));
 
         $stock = [];
+        $withStock = [];
         foreach (array_chunk($itemIds, 100) as $chunk) {
             foreach ($get('itemdetails', ['item_ids' => implode(',', $chunk)])['items'] ?? [] as $item) {
                 foreach ($item['locations'] ?? [] as $location) {
                     if ((string) $location['location_id'] === $locationId) {
-                        $stock[strtoupper(trim((string) $item['sku']))] = (float) ($location['location_available_for_sale_stock'] ?? 0);
+                        $sku = strtoupper(trim((string) $item['sku']));
+                        $stock[$sku] = (float) ($location['location_available_for_sale_stock'] ?? 0);
+                        if ($stock[$sku] > 0) {
+                            $withStock[$sku] = (string) $item['item_id'];
+                        }
                     }
                 }
             }
         }
 
+        // Batch hanya ditarik untuk item yang punya stok di lokasi ini (1 panggilan per item).
+        if ($batches !== null) {
+            $batches = [];
+            foreach ($withStock as $sku => $itemId) {
+                $found = $this->getItemBatchesAtLocation($itemId, $locationId);
+                if ($found) {
+                    $batches[$sku] = $found;
+                }
+            }
+        }
+
         return $stock;
+    }
+
+    /**
+     * Batch (nomor, kedaluwarsa, sisa) satu item Zoho pada satu lokasi. Hanya membaca.
+     * Gagal / tidak ada batch → array kosong (tarikan stok tidak ikut gagal).
+     *
+     * @return array<int, array{batch_number: string, expiry_date: ?string, qty: float}>
+     */
+    public function getItemBatchesAtLocation(string $itemId, string $locationId): array
+    {
+        try {
+            $rows = Http::withToken($this->requestAccessToken())->timeout(30)
+                ->get("{$this->apiDomain}/inventory/v1/items/batches", [
+                    'item_id' => $itemId,
+                    'location_id' => $locationId,
+                    'organization_id' => $this->orgId,
+                ])
+                ->throw()
+                ->json('batches') ?? [];
+        } catch (\Throwable $e) {
+            Log::warning('Zoho: gagal menarik batch item', ['item_id' => $itemId, 'error' => $e->getMessage()]);
+
+            return [];
+        }
+
+        $out = [];
+        foreach ($rows as $row) {
+            $qty = 0.0;
+            foreach ($row['associated_locations'] ?? [] as $loc) {
+                if ((string) ($loc['location_id'] ?? '') === $locationId) {
+                    $qty += (float) ($loc['balance_quantity'] ?? 0);
+                }
+            }
+            if ($qty > 0) {
+                $out[] = [
+                    'batch_number' => (string) ($row['batch_number'] ?? ''),
+                    'expiry_date' => ($row['expiry_date'] ?? '') ?: null,
+                    'qty' => $qty,
+                ];
+            }
+        }
+
+        return $out;
     }
 
     /**

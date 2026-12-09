@@ -990,9 +990,11 @@ class WarehouseController extends Controller
         $stocks = WarehouseStock::with('product:id,code')->where('warehouse_id', $warehouse->id)->get();
 
         try {
+            $zohoBatches = [];
             $zohoStock = app(\App\Services\ZohoService::class)->getLocationStockBySku(
                 (string) $warehouse->zoho_inventory_location_id,
-                $stocks->pluck('product.code')->filter()->all()
+                $stocks->pluck('product.code')->filter()->all(),
+                $zohoBatches
             );
         } catch (\Throwable $e) {
             Log::error('Warehouse Zoho stock sync failed', ['warehouse_id' => $warehouse->id, 'error' => $e->getMessage()]);
@@ -1004,11 +1006,16 @@ class WarehouseController extends Controller
         $now = now();
         $matched = 0;
         foreach ($stocks as $stock) {
-            $qty = $zohoStock[strtoupper(trim((string) $stock->product?->code))] ?? null;
+            $sku = strtoupper(trim((string) $stock->product?->code));
+            $qty = $zohoStock[$sku] ?? null;
             $matched += $qty === null ? 0 : 1;
             $qty = $qty === null ? null : $qty - ($reserved[$stock->product_id] ?? 0);
             // toBase(): updated_at tidak berubah, urutan daftar stok tetap.
-            WarehouseStock::whereKey($stock->id)->toBase()->update(['zoho_stock' => $qty, 'zoho_synced_at' => $now]);
+            WarehouseStock::whereKey($stock->id)->toBase()->update([
+                'zoho_stock' => $qty,
+                'zoho_synced_at' => $now,
+                'zoho_batches' => isset($zohoBatches[$sku]) ? json_encode($zohoBatches[$sku]) : null,
+            ]);
         }
 
         return $back->with('success', "Stok Zoho ditarik: {$matched} produk cocok, ".($stocks->count() - $matched).' tidak ditemukan di Zoho.');

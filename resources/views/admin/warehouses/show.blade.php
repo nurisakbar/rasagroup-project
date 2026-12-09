@@ -256,6 +256,21 @@
                                                         @endforeach
                                                     </div>
                                                 @endif
+                                                @if(!empty($stock->zoho_batches))
+                                                    <div style="margin-top: 5px;">
+                                                        @foreach($stock->zoho_batches as $zb)
+                                                            <div>
+                                                                <small class="label label-info">Zoho</small>
+                                                                <em>Batch : {{ $zb['batch_number'] }}
+                                                                @if(!empty($zb['expiry_date']))
+                                                                    - Expired : {{ $zb['expiry_date'] }}
+                                                                @endif
+                                                                </em>
+                                                                - Jumlah : {{ rtrim(rtrim(number_format($zb['qty'], 2, ',', '.'), '0'), ',') }}
+                                                            </div>
+                                                        @endforeach
+                                                    </div>
+                                                @endif
                                             </td>
                                             <td>
                                                 <code>{{ $stock->product->code }}</code>
