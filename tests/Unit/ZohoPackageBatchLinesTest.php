@@ -1,0 +1,64 @@
+<?php
+
+namespace Tests\Unit;
+
+use App\Models\OrderItem;
+use App\Services\ZohoService;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use PHPUnit\Framework\Attributes\Test;
+use Tests\TestCase;
+
+class ZohoPackageBatchLinesTest extends TestCase
+{
+    private function item(array $allocated): OrderItem
+    {
+        return new OrderItem(['allocated_batches' => $allocated]);
+    }
+
+    private function so(): array
+    {
+        return [['line_item_id' => 'L1', 'item_id' => 'I1', 'quantity' => 3]];
+    }
+
+    #[Test]
+    public function memakai_zoho_batch_id_yang_tersimpan(): void
+    {
+        $item = $this->item([['lot_serial' => 'X', 'qty' => 2, 'zoho_batch_id' => 'ZB1'], ['lot_serial' => 'Y', 'qty' => 1, 'zoho_batch_id' => 'ZB2']]);
+
+        $lines = (new ZohoService())->buildPackageLines([$item], $this->so(), 'LOC');
+
+        $this->assertSame([[
+            'so_line_item_id' => 'L1',
+            'quantity' => 3.0,
+            'batches' => [['batch_id' => 'ZB1', 'out_quantity' => 2.0], ['batch_id' => 'ZB2', 'out_quantity' => 1.0]],
+        ]], $lines);
+    }
+
+    #[Test]
+    public function mencari_batch_id_lewat_nomor_batch_bila_belum_tersimpan(): void
+    {
+        config(['services.zoho.org_id' => 'org1', 'services.zoho.enabled' => true]);
+        Cache::put('zoho_access_token', 'tok', 60);
+        Http::fake(['*/items/batches*' => Http::response(['batches' => [
+            ['batch_id' => 'ZB9', 'batch_number' => 'A08DVL 151026', 'expiry_date' => '2027-10-15', 'associated_locations' => [['location_id' => 'LOC', 'balance_quantity' => 5]]],
+        ]])]);
+
+        $lines = (new ZohoService())->buildPackageLines(
+            [$this->item([['lot_serial' => 'A08DVL 151026', 'qty' => 3]])],
+            $this->so(),
+            'LOC'
+        );
+
+        $this->assertSame('ZB9', $lines[0]['batches'][0]['batch_id']);
+    }
+
+    #[Test]
+    public function null_bila_batch_tidak_lengkap_atau_jumlah_tidak_sama(): void
+    {
+        $svc = new ZohoService();
+
+        $this->assertNull($svc->buildPackageLines([$this->item([])], $this->so(), 'LOC'));
+        $this->assertNull($svc->buildPackageLines([$this->item([['lot_serial' => 'X', 'qty' => 2, 'zoho_batch_id' => 'ZB1']])], $this->so(), 'LOC'));
+    }
+}

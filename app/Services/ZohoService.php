@@ -166,7 +166,7 @@ class ZohoService
      * Batch (nomor, kedaluwarsa, sisa) satu item Zoho pada satu lokasi. Hanya membaca.
      * Gagal / tidak ada batch → array kosong (tarikan stok tidak ikut gagal).
      *
-     * @return array<int, array{batch_number: string, expiry_date: ?string, qty: float}>
+     * @return array<int, array{batch_id: string, batch_number: string, expiry_date: ?string, qty: float}>
      */
     public function getItemBatchesAtLocation(string $itemId, string $locationId): array
     {
@@ -195,6 +195,7 @@ class ZohoService
             }
             if ($qty > 0) {
                 $out[] = [
+                    'batch_id' => (string) ($row['batch_id'] ?? ''),
                     'batch_number' => (string) ($row['batch_number'] ?? ''),
                     'expiry_date' => ($row['expiry_date'] ?? '') ?: null,
                     'qty' => $qty,
@@ -211,7 +212,7 @@ class ZohoService
      * item tidak dibuat di Zoho bila belum ada.
      *
      * @param  iterable<\App\Models\Product>  $products
-     * @return array<string, array<int, array{lot_serial: string, qty: float, expired: ?string}>>  KODE (huruf besar) => batch
+     * @return array<string, array<int, array{lot_serial: string, qty: float, expired: ?string, batch_id: string}>>  KODE (huruf besar) => batch
      */
     public function batchesForProducts(string $locationId, iterable $products, int $minShelfLifeMonths = 0): array
     {
@@ -229,7 +230,7 @@ class ZohoService
                 if ($minExpiry && $b['expiry_date'] && \Illuminate\Support\Carbon::parse($b['expiry_date'])->lt($minExpiry)) {
                     continue;
                 }
-                $batches[] = ['lot_serial' => $b['batch_number'], 'qty' => $b['qty'], 'expired' => $b['expiry_date']];
+                $batches[] = ['lot_serial' => $b['batch_number'], 'qty' => $b['qty'], 'expired' => $b['expiry_date'], 'batch_id' => $b['batch_id']];
             }
 
             if ($batches) {
@@ -918,6 +919,11 @@ class ZohoService
                 }
             }
 
+            if (config('services.zoho.package_with_batch') && $salesorderId && empty($order->zoho_package_id)) {
+                $soLines = $zohoLineItems ?: (($this->getSalesOrder((string) $salesorderId) ?? [])['line_items'] ?? []);
+                $this->createPackageWithBatches($order, (string) $salesorderId, array_values($soLines), (string) $locationId);
+            }
+
             Log::info("Successfully synced Order {$order->order_number} to Zoho (Branch: {$locationId}).");
 
             \App\Jobs\SyncOrderZohoStockJob::dispatch((string) $order->id);
@@ -927,6 +933,89 @@ class ZohoService
                 'order_id' => $order->id
             ]);
             throw $e;
+        }
+    }
+
+    /**
+     * Susun baris Package Zoho (so_line_item_id + batches) dari alokasi batch order. Null bila ada baris
+     * yang batch-nya tidak bisa dipastikan (nomor batch tak ditemukan / jumlah tidak sama dengan qty).
+     *
+     * @param  iterable<\App\Models\OrderItem>  $orderItems
+     * @param  array<int, array<string, mixed>>  $soLineItems  line_items Sales Order Zoho (urutan = urutan item order)
+     * @return array<int, array<string, mixed>>|null
+     */
+    public function buildPackageLines(iterable $orderItems, array $soLineItems, string $locationId): ?array
+    {
+        $lines = [];
+        foreach (array_values(is_array($orderItems) ? $orderItems : iterator_to_array($orderItems, false)) as $i => $item) {
+            $so = $soLineItems[$i] ?? null;
+            if (! $so || empty($so['line_item_id'])) {
+                return null;
+            }
+
+            $allocated = is_array($item->allocated_batches) ? $item->allocated_batches : [];
+            if (! $allocated) {
+                return null;
+            }
+
+            $byNumber = null;
+            $batches = [];
+            foreach ($allocated as $b) {
+                $id = (string) ($b['zoho_batch_id'] ?? '');
+                if ($id === '') {
+                    $byNumber ??= collect($this->getItemBatchesAtLocation((string) $so['item_id'], $locationId))
+                        ->pluck('batch_id', 'batch_number')->all();
+                    $id = (string) ($byNumber[(string) ($b['lot_serial'] ?? '')] ?? '');
+                }
+                if ($id === '') {
+                    return null;
+                }
+                $batches[] = ['batch_id' => $id, 'out_quantity' => (float) $b['qty']];
+            }
+
+            if (abs(array_sum(array_column($batches, 'out_quantity')) - (float) $so['quantity']) > 0.0001) {
+                return null;
+            }
+
+            $lines[] = ['so_line_item_id' => (string) $so['line_item_id'], 'quantity' => (float) $so['quantity'], 'batches' => $batches];
+        }
+
+        return $lines ?: null;
+    }
+
+    /**
+     * Buat Package di Zoho untuk Sales Order, berisi batch yang dipakai (batch dilacak di level paket).
+     * Gagal di sini tidak menggagalkan sinkron order: hanya dicatat di log.
+     *
+     * @param  array<int, array<string, mixed>>  $soLineItems
+     */
+    private function createPackageWithBatches(Order $order, string $salesorderId, array $soLineItems, string $locationId): void
+    {
+        try {
+            $order->loadMissing('items');
+            $lines = $this->buildPackageLines($order->items, $soLineItems, $locationId);
+            if (! $lines) {
+                Log::warning('Zoho: package dilewati, batch order belum lengkap/cocok', ['order_number' => $order->order_number]);
+
+                return;
+            }
+
+            $response = $this->client()->post("{$this->apiDomain}/inventory/v1/packages?salesorder_id={$salesorderId}", [
+                'date' => now('Asia/Jakarta')->toDateString(),
+                'line_items' => $lines,
+                'notes' => 'Order '.$order->order_number,
+            ]);
+
+            if (! $response->successful()) {
+                Log::error('Zoho: gagal membuat package', ['order_number' => $order->order_number, 'body' => $response->body()]);
+
+                return;
+            }
+
+            $order->update(['zoho_package_id' => $response->json('package.package_id')]);
+            Log::info('Zoho: package dengan batch dibuat', ['order_number' => $order->order_number, 'package_id' => $order->zoho_package_id]);
+        } catch (\Throwable $e) {
+            Log::error('Zoho: error membuat package', ['order_number' => $order->order_number, 'error' => $e->getMessage()]);
         }
     }
 }
