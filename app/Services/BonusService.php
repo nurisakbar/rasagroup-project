@@ -27,9 +27,23 @@ class BonusService
             return collect();
         }
 
-        return BonusRule::running()->with(['buyProducts:id', 'giftProducts'])->orderBy('name')->get()
+        return BonusRule::running()->with(['buyProducts', 'giftProducts'])->orderBy('name')->get()
             ->filter(fn (BonusRule $r) => in_array($user->role, (array) $r->customer_types, true))
             ->values();
+    }
+
+    /**
+     * Aturan berjalan yang berlaku untuk customer ini tetapi belum relevan dengan isi keranjang
+     * (tidak ada produk syarat), untuk ditampilkan sebagai petunjuk cara mendapatkan bonus.
+     *
+     * @param  array<int, array<string, mixed>>  $entries  hasil evaluate()
+     * @return Collection<int, BonusRule>
+     */
+    public function otherRules(array $entries, ?User $user): Collection
+    {
+        $shown = collect($entries)->map(fn ($e) => $e['rule']->id)->all();
+
+        return $this->rulesFor($user)->reject(fn (BonusRule $r) => in_array($r->id, $shown, true))->values();
     }
 
     /**

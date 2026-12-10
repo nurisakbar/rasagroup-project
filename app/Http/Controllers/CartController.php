@@ -149,7 +149,10 @@ class CartController extends Controller
     {
         $carts = $this->currentRegularCarts();
 
-        return view('cart._bonus', ['bonus' => app(\App\Services\BonusService::class)->evaluate($carts, Auth::user())]);
+        $service = app(\App\Services\BonusService::class);
+        $bonus = $service->evaluate($carts, Auth::user());
+
+        return view('cart._bonus', ['bonus' => $bonus, 'otherRules' => $service->otherRules($bonus, Auth::user())]);
     }
 
     public function chooseBonus(Request $request)
@@ -193,9 +196,11 @@ class CartController extends Controller
         $totalWeightFormatted = $this->formatTotalWeightGrams($totalWeight);
         $salesList = \App\Models\User::where('role', 'sales')->where('is_active', true)->get();
 
-        $bonus = app(\App\Services\BonusService::class)->evaluate($carts, Auth::user());
+        $bonusService = app(\App\Services\BonusService::class);
+        $bonus = $bonusService->evaluate($carts, Auth::user());
+        $otherRules = $bonusService->otherRules($bonus, Auth::user());
 
-        return view('cart.index', compact('carts', 'total', 'cartWarehouse', 'totalWeight', 'totalWeightFormatted', 'salesList', 'bonus'));
+        return view('cart.index', compact('carts', 'total', 'cartWarehouse', 'totalWeight', 'totalWeightFormatted', 'salesList', 'bonus', 'otherRules'));
     }
 
     public function update(Request $request, Cart $cart)
