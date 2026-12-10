@@ -704,4 +704,41 @@ class WmsService
             'shortfall' => $need,
         ];
     }
+
+    /**
+     * Kirim forecast commercial ke WMS (POST /forecasts/commercial).
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    public function sendCommercialForecast(array $payload, ?string &$error = null): bool
+    {
+        if (! $this->isConfigured()) {
+            $error = 'WMS API belum dikonfigurasi.';
+
+            return false;
+        }
+
+        $url = rtrim((string) config('services.wms.api_url'), '/') . '/forecasts/commercial';
+
+        try {
+            $response = Http::withHeaders([
+                'x-api-key' => (string) config('services.wms.api_key'),
+                'Accept' => 'application/json',
+                'Content-Type' => 'application/json',
+            ])->timeout(30)->post($url, $payload);
+        } catch (\Throwable $e) {
+            $error = $e->getMessage();
+
+            return false;
+        }
+
+        if (! $response->successful()) {
+            $error = 'WMS HTTP ' . $response->status() . ': ' . mb_substr($response->body(), 0, 500);
+            Log::error('WmsService: forecast gagal', ['status' => $response->status(), 'body' => $response->body(), 'cycle_code' => $payload['cycle_code'] ?? null]);
+
+            return false;
+        }
+
+        return true;
+    }
 }

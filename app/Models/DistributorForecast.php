@@ -28,7 +28,7 @@ class DistributorForecast extends Model
 
     protected $fillable = ['distributor_id', 'year'];
 
-    protected $casts = ['year' => 'integer'];
+    protected $casts = ['year' => 'integer', 'wms_sent_at' => 'datetime'];
 
     public function distributor(): BelongsTo
     {
