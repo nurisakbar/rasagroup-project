@@ -77,7 +77,7 @@ class ManualOrderController extends Controller
                 'nullable',
                 'string',
                 'max:255',
-                Rule::exists('users', 'sales_code')->where(fn ($q) => $q->where('role', User::ROLE_SALES)),
+                Rule::exists('users', 'sales_code')->where(fn ($q) => $q->where('role', User::ROLE_SALES)->where('is_active', true)),
             ],
             'preferred_shipping_date' => ['nullable', 'date'],
             'pakai_ppn' => ['required', 'in:0,1'],
@@ -176,6 +176,7 @@ class ManualOrderController extends Controller
 
         $sales = User::query()
             ->where('role', User::ROLE_SALES)
+            ->where('is_active', true)
             ->whereNotNull('sales_code')
             ->where('sales_code', '!=', '')
             ->when($q !== '', function ($query) use ($q) {
