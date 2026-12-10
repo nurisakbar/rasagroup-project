@@ -1,7 +1,7 @@
                         <div class="form-group @error('zoho_salesperson_id') has-error @enderror">
                             <label for="zoho_salesperson_id">Salesperson Zoho</label>
                             <select class="form-control" id="zoho_salesperson_id" name="zoho_salesperson_id">
-                                <option value="">- Belum dihubungkan -</option>
+                                <option></option>
                                 @foreach($zohoSalespersons as $zsp)
                                     @php($taken = $zohoTaken[$zsp['id']] ?? null)
                                     @php($sameName = mb_strtolower(trim($sale->name ?? '')) === mb_strtolower($zsp['name']))
@@ -17,3 +17,15 @@
                             @endif
                         </div>
 
+@push('scripts')
+<script>
+    $(function () {
+        $('#zoho_salesperson_id').select2({
+            theme: 'bootstrap',
+            width: '100%',
+            placeholder: '- Belum dihubungkan -',
+            allowClear: true
+        });
+    });
+</script>
+@endpush
