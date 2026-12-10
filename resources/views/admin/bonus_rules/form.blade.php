@@ -79,7 +79,11 @@
                             <div class="checkbox" style="margin-top: 0;"><label><input type="checkbox" name="remove_image" value="1"> Hapus gambar</label></div>
                         @endif
                         <input type="file" name="image" accept="image/*" class="form-control">
-                        <p class="help-block">JPG/PNG/WEBP, maks. 2 MB. Ditampilkan di halaman Promo (rasaconnect.com/promo) selama aturan berjalan.</p>
+                        <p class="help-block">
+                            <strong>Standar gambar: 1200 x 675 px (rasio 16:9, landscape)</strong>, format JPG/PNG/WEBP, maks. 2 MB.
+                            Minimal 1200 x 675 px dan harus rasio 16:9 agar tidak terpotong.
+                            Ditampilkan di halaman Promo (rasaconnect.com/promo) selama aturan berjalan.
+                        </p>
                     </div>
                 </div>
             </div>
