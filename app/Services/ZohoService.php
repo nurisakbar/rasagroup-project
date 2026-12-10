@@ -871,6 +871,11 @@ class ZohoService
                 $invoiceBalance = (float) $invResponse->json('invoice.balance');
                 $order->update(['zoho_invoice_id' => $invoiceId]);
 
+                // Batch di baris invoice (tanpa Package); gagal hanya dicatat di log.
+                if (config('services.zoho.batch_on_invoice')) {
+                    $this->attachBatchesToInvoice($order, (string) $invoiceId, array_values($zohoLineItems), (string) $locationId);
+                }
+
                 // Mark Invoice as Sent
                 $this->markInvoiceAsSent($invoiceId);
             } else {
@@ -1017,6 +1022,61 @@ class ZohoService
             Log::info('Zoho: package dengan batch dibuat', ['order_number' => $order->order_number, 'package_id' => $order->zoho_package_id]);
         } catch (\Throwable $e) {
             Log::error('Zoho: error membuat package', ['order_number' => $order->order_number, 'error' => $e->getMessage()]);
+        }
+    }
+
+    /**
+     * Tulis batch yang dialokasikan ke baris Invoice Zoho lewat update invoice (Inventory API: line_items[].batches).
+     * Baris invoice dipasangkan dengan baris SO menurut urutan; semua field baris ikut dikirim ulang agar tidak berubah.
+     * Gagal / batch tidak lengkap hanya dicatat di log, sinkron order tetap berjalan.
+     *
+     * @param  array<int, array<string, mixed>>  $soLineItems
+     */
+    private function attachBatchesToInvoice(Order $order, string $invoiceId, array $soLineItems, string $locationId): void
+    {
+        try {
+            $order->loadMissing('items');
+            $packLines = $this->buildPackageLines($order->items, $soLineItems, $locationId);
+            if (! $packLines) {
+                Log::warning('Zoho: batch invoice dilewati, batch order belum lengkap/cocok', ['order_number' => $order->order_number]);
+
+                return;
+            }
+
+            $url = "{$this->apiDomain}/inventory/v1/invoices/{$invoiceId}";
+            $invoice = $this->client()->get($url)->json('invoice') ?? [];
+            $invLines = array_values($invoice['line_items'] ?? []);
+            if (count($invLines) !== count($packLines)) {
+                Log::warning('Zoho: batch invoice dilewati, jumlah baris invoice tidak sama', ['order_number' => $order->order_number]);
+
+                return;
+            }
+
+            $lines = [];
+            foreach ($invLines as $i => $l) {
+                $lines[] = array_filter([
+                    'line_item_id' => $l['line_item_id'] ?? null,
+                    'item_id' => $l['item_id'] ?? null,
+                    'quantity' => $l['quantity'] ?? null,
+                    'rate' => $l['rate'] ?? null,
+                    'discount' => $l['discount'] ?? null,
+                    'tax_id' => $l['tax_id'] ?? null,
+                    'location_id' => $l['location_id'] ?? null,
+                    'salesorder_item_id' => $l['salesorder_item_id'] ?? null,
+                    'batches' => $packLines[$i]['batches'],
+                ], fn ($v) => $v !== null);
+            }
+
+            $response = $this->client()->put($url, ['customer_id' => $invoice['customer_id'] ?? null, 'line_items' => $lines]);
+            if (! $response->successful()) {
+                Log::error('Zoho: gagal menulis batch ke invoice', ['order_number' => $order->order_number, 'body' => $response->body()]);
+
+                return;
+            }
+
+            Log::info('Zoho: batch ditulis di invoice', ['order_number' => $order->order_number, 'invoice_id' => $invoiceId]);
+        } catch (\Throwable $e) {
+            Log::error('Zoho: error menulis batch ke invoice', ['order_number' => $order->order_number, 'error' => $e->getMessage()]);
         }
     }
 }

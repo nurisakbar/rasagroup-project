@@ -84,4 +84,39 @@ class ZohoPackageBatchLinesTest extends TestCase
                 && ($q['organization_id'] ?? null) === 'org1';
         });
     }
+
+    #[Test]
+    public function batch_ditulis_ke_invoice_lewat_update_tanpa_mengubah_field_baris(): void
+    {
+        config(['services.zoho.org_id' => 'org1', 'services.zoho.enabled' => true]);
+        Cache::put('zoho_access_token', 'tok', 60);
+        Http::fake(function ($request) {
+            if ($request->method() === 'GET') {
+                return Http::response(['invoice' => ['customer_id' => 'C1', 'line_items' => [
+                    ['line_item_id' => 'IL1', 'item_id' => 'I1', 'quantity' => 3, 'rate' => 100, 'discount' => 0, 'tax_id' => 'T1', 'location_id' => 'LOC'],
+                ]]]);
+            }
+
+            return Http::response(['code' => 0, 'message' => 'ok']);
+        });
+
+        $order = new \App\Models\Order(['order_number' => 'W1']);
+        $order->setRelation('items', collect([$this->item([['lot_serial' => 'X', 'qty' => 3, 'zoho_batch_id' => 'ZB1']])]));
+        $m = new \ReflectionMethod(ZohoService::class, 'attachBatchesToInvoice');
+        $m->setAccessible(true);
+        $m->invoke(new ZohoService(), $order, 'INV1', $this->so(), 'LOC');
+
+        Http::assertSent(function ($request) {
+            if ($request->method() !== 'PUT') {
+                return false;
+            }
+            $line = $request['line_items'][0] ?? [];
+
+            return str_contains($request->url(), '/inventory/v1/invoices/INV1')
+                && ($line['line_item_id'] ?? null) === 'IL1'
+                && ($line['rate'] ?? null) === 100
+                && ($line['tax_id'] ?? null) === 'T1'
+                && ($line['batches'][0]['batch_id'] ?? null) === 'ZB1';
+        });
+    }
 }
