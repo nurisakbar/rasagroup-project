@@ -51,6 +51,8 @@
                             @enderror
                         </div>
 
+                        @include('admin.sales._zoho_salesperson', ['sale' => null])
+
                         <div class="form-group @error('email') has-error @enderror">
                             <label for="email">Email <span class="text-danger">*</span></label>
                             <input type="email" class="form-control" id="email" name="email" value="{{ old('email') }}" required>
