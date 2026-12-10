@@ -91,6 +91,7 @@ class Order extends Model
         'zoho_invoice_id',
         'zoho_payment_id',
         'zoho_package_id',
+        'zoho_shipment_id',
         'edms_notification_status',
         'edms_notified_at',
         'edms_notification_response',

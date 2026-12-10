@@ -1063,8 +1063,44 @@ class ZohoService
 
             $order->update(['zoho_package_id' => $response->json('package.package_id')]);
             Log::info('Zoho: package dengan batch dibuat', ['order_number' => $order->order_number, 'package_id' => $order->zoho_package_id]);
+
+            if (config('services.zoho.package_shipment')) {
+                $this->createShipmentForPackage($order, $salesorderId, (string) $order->zoho_package_id);
+            }
         } catch (\Throwable $e) {
             Log::error('Zoho: error membuat package', ['order_number' => $order->order_number, 'error' => $e->getMessage()]);
+        }
+    }
+
+    /**
+     * Buat Shipment Order untuk Package (paket menjadi "Shipped"). Gagal tidak menggagalkan sinkron order.
+     */
+    private function createShipmentForPackage(Order $order, string $salesorderId, string $packageId): void
+    {
+        if (! empty($order->zoho_shipment_id)) {
+            return;
+        }
+
+        try {
+            $response = $this->client()
+                ->withQueryParameters(['salesorder_id' => $salesorderId, 'package_ids' => $packageId])
+                ->post("{$this->apiDomain}/inventory/v1/shipmentorders", array_filter([
+                    'date' => now('Asia/Jakarta')->toDateString(),
+                    'delivery_method' => 'Pengiriman RasaConnect',
+                    'tracking_number' => $order->tracking_number,
+                    'notes' => 'Order '.$order->order_number,
+                ], fn ($v) => $v !== null && $v !== ''));
+
+            if (! $response->successful()) {
+                Log::error('Zoho: gagal membuat shipment', ['order_number' => $order->order_number, 'body' => $response->body()]);
+
+                return;
+            }
+
+            $order->update(['zoho_shipment_id' => $response->json('shipmentorder.shipment_id')]);
+            Log::info('Zoho: shipment dibuat', ['order_number' => $order->order_number, 'shipment_id' => $order->zoho_shipment_id]);
+        } catch (\Throwable $e) {
+            Log::error('Zoho: error membuat shipment', ['order_number' => $order->order_number, 'error' => $e->getMessage()]);
         }
     }
 }

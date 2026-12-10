@@ -61,6 +61,8 @@ return [
         // true = setelah SO/invoice dibuat, buat Package di Zoho berisi batch yang dialokasikan (batch dilacak di level paket).
         'package_with_batch' => filter_var(env('ZOHO_PACKAGE_WITH_BATCH', false), FILTER_VALIDATE_BOOLEAN),
         // true = batch yang dialokasikan ditulis di baris Invoice Zoho (tanpa Package), lewat update invoice setelah dibuat.
+        // Buat Shipment Order (paket berstatus dikirim) setelah Package dibuat.
+        'package_shipment' => filter_var(env('ZOHO_PACKAGE_SHIPMENT', true), FILTER_VALIDATE_BOOLEAN),
         'batch_on_invoice' => filter_var(env('ZOHO_BATCH_ON_INVOICE', false), FILTER_VALIDATE_BOOLEAN),
     ],
 
