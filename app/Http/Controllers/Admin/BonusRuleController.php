@@ -51,6 +51,9 @@ class BonusRuleController extends Controller
     public function store(Request $request)
     {
         $data = $this->validated($request);
+        if ($request->hasFile('image')) {
+            $data['rule']['image'] = $request->file('image')->store('bonus-rules', 'public');
+        }
         DB::transaction(function () use ($data) {
             $rule = BonusRule::create($data['rule']);
             $rule->buyProducts()->sync($data['buy']);
@@ -70,6 +73,13 @@ class BonusRuleController extends Controller
     public function update(Request $request, BonusRule $bonusRule)
     {
         $data = $this->validated($request);
+        if ($request->hasFile('image')) {
+            $bonusRule->deleteStoredImageFile();
+            $data['rule']['image'] = $request->file('image')->store('bonus-rules', 'public');
+        } elseif ($request->boolean('remove_image')) {
+            $bonusRule->deleteStoredImageFile();
+            $data['rule']['image'] = null;
+        }
         DB::transaction(function () use ($data, $bonusRule) {
             $bonusRule->update($data['rule']);
             $bonusRule->buyProducts()->sync($data['buy']);
@@ -114,6 +124,7 @@ class BonusRuleController extends Controller
             'starts_at' => 'nullable|date',
             'ends_at' => 'nullable|date|after_or_equal:starts_at',
             'notes' => 'nullable|string|max:1000',
+            'image' => 'nullable|image|mimes:jpeg,png,jpg,webp,gif|max:2048',
             'buy_products' => 'required|array|min:1',
             'buy_products.*' => 'exists:products,id',
             'gift_products' => 'required|array|min:1',

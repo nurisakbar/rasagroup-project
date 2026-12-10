@@ -10,7 +10,7 @@
 @endsection
 
 @section('content')
-<form method="POST" action="{{ $editing ? route('admin.bonus-rules.update', $rule) : route('admin.bonus-rules.store') }}">
+<form method="POST" enctype="multipart/form-data" action="{{ $editing ? route('admin.bonus-rules.update', $rule) : route('admin.bonus-rules.store') }}">
     @csrf
     @if($editing) @method('PUT') @endif
     @if($errors->any())
@@ -72,6 +72,15 @@
                         <div class="col-xs-6"><div class="form-group"><label>Berakhir (opsional)</label><input type="datetime-local" name="ends_at" class="form-control" value="{{ old('ends_at', $rule->ends_at?->format('Y-m-d\TH:i')) }}"></div></div>
                     </div>
                     <div class="form-group"><label>Catatan (opsional)</label><textarea name="notes" rows="2" class="form-control">{{ old('notes', $rule->notes) }}</textarea></div>
+                    <div class="form-group">
+                        <label>Gambar info promo (opsional)</label>
+                        @if($rule->image_url)
+                            <div style="margin-bottom: 8px;"><img src="{{ $rule->image_url }}" alt="Gambar promo" style="max-width: 260px; max-height: 160px; border: 1px solid #ddd; border-radius: 6px;"></div>
+                            <div class="checkbox" style="margin-top: 0;"><label><input type="checkbox" name="remove_image" value="1"> Hapus gambar</label></div>
+                        @endif
+                        <input type="file" name="image" accept="image/*" class="form-control">
+                        <p class="help-block">JPG/PNG/WEBP, maks. 2 MB. Ditampilkan di halaman Promo (rasaconnect.com/promo) selama aturan berjalan.</p>
+                    </div>
                 </div>
             </div>
         </div>

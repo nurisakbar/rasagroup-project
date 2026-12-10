@@ -11,7 +11,14 @@ class PromoController extends Controller
     {
         $products = PromoProducts::get(withActivePromos: true);
 
-        return view('themes.nest.promo.index', compact('products'));
+        // Aturan bonus yang sedang berjalan; pembeli yang login hanya melihat yang berlaku untuk tipenya.
+        $bonusRules = \App\Models\BonusRule::running()->with(['buyProducts', 'giftProducts'])->orderBy('name')->get();
+        $role = auth()->user()?->role;
+        if ($role) {
+            $bonusRules = $bonusRules->filter(fn ($r) => in_array($role, (array) $r->customer_types, true))->values();
+        }
+
+        return view('themes.nest.promo.index', compact('products', 'bonusRules'));
     }
 
     public function show($slug)
