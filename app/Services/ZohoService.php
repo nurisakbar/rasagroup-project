@@ -817,11 +817,17 @@ class ZohoService
                 $soIsItemLevel = ($soRecord['discount_type'] ?? '') === 'item_level'
                     && count($zohoLineItems) === count($linePricing);
 
+                // Invoice yang ditautkan ke baris SO membuat Zoho melacak batch di Package (track_batch_for_package=true)
+                // dan mengabaikan batch di invoice. Invoice tanpa tautan SO menyimpan batch langsung di invoice.
+                // Maka bila batch semua baris lengkap, invoice dibuat tanpa salesorder_item_id lalu batch ditulis.
+                $batchOnInvoice = (bool) config('services.zoho.batch_on_invoice')
+                    && $this->buildPackageLines($order->items, array_values($zohoLineItems), (string) $locationId) !== null;
+
                 $invoiceLineItems = [];
                 foreach (array_values($zohoLineItems) as $index => $zItem) {
                     $invItem = [
                         'item_id' => $zItem['item_id'],
-                        'salesorder_item_id' => $zItem['line_item_id'] ?? null,
+                        'salesorder_item_id' => $batchOnInvoice ? null : ($zItem['line_item_id'] ?? null),
                         'quantity' => $zItem['quantity'],
                         'rate' => $soIsItemLevel ? $linePricing[$index]['list_price'] : $zItem['rate'],
                         'location_id' => $zItem['location_id'] ?? $locationId,
@@ -833,6 +839,9 @@ class ZohoService
                     $appliedTaxId = !empty($zItem['tax_id']) ? $zItem['tax_id'] : $taxId;
                     if ($appliedTaxId) {
                         $invItem['tax_id'] = $appliedTaxId;
+                    }
+                    if ($batchOnInvoice) {
+                        unset($invItem['salesorder_item_id']);
                     }
                     $invoiceLineItems[] = $invItem;
                 }
@@ -872,7 +881,7 @@ class ZohoService
                 $order->update(['zoho_invoice_id' => $invoiceId]);
 
                 // Batch di baris invoice (tanpa Package); gagal hanya dicatat di log.
-                if (config('services.zoho.batch_on_invoice')) {
+                if ($batchOnInvoice) {
                     $this->attachBatchesToInvoice($order, (string) $invoiceId, array_values($zohoLineItems), (string) $locationId);
                 }
 
