@@ -1458,9 +1458,15 @@
                                             <i class="fa fa-check"></i> {{ $isZohoComplete ? 'Berhasil Terkirim ke Zoho' : 'Tersinkron Sebagian' }}
                                         </span>
                                         <div style="margin-top: 6px; font-size: 12px; line-height: 1.6;">
-                                            <div>Sales Order ID: <strong>{{ $order->zoho_salesorder_id ?: '-' }}</strong></div>
-                                            <div>Invoice ID: <strong>{{ $order->zoho_invoice_id ?: '-' }}</strong></div>
-                                            <div>Payment ID: <strong>{{ $order->zoho_payment_id ?: '-' }}</strong></div>
+                                            <div>Sales Order: <strong>{{ $order->zoho_salesorder_number ?: ($order->zoho_salesorder_id ? 'terkirim (nomor belum tersedia)' : '-') }}</strong></div>
+                                            <div>Invoice: <strong>{{ $order->zoho_invoice_number ?: ($order->zoho_invoice_id ? 'terkirim (nomor belum tersedia)' : '-') }}</strong></div>
+                                            <div>Payment: <strong>{{ $order->zoho_payment_number ?: ($order->zoho_payment_id ? 'terkirim (nomor belum tersedia)' : '-') }}</strong></div>
+                                            @if($order->zoho_package_id)
+                                                <div>Package: <strong>{{ $order->zoho_package_number ?: 'terkirim (nomor belum tersedia)' }}</strong></div>
+                                            @endif
+                                            @if($order->zoho_shipment_id)
+                                                <div>Shipment: <strong>{{ $order->zoho_shipment_number ?: 'terkirim (nomor belum tersedia)' }}</strong></div>
+                                            @endif
                                         </div>
                                     @else
                                         <span class="label label-warning"><i class="fa fa-clock-o"></i> Belum Terkirim ke Zoho</span>

@@ -651,6 +651,50 @@ class ZohoService
     }
 
     /**
+     * Ambil nomor dokumen (mis. SO/2026/12/00678) dari satu dokumen Zoho; null bila tidak ditemukan.
+     */
+    public function fetchDocumentNumber(string $path, string $id, string $objectKey, string $numberKey): ?string
+    {
+        $response = $this->client()->get("{$this->apiDomain}/{$path}/{$id}");
+
+        return $response->successful() ? ($response->json("{$objectKey}.{$numberKey}") ?: null) : null;
+    }
+
+    /**
+     * ID Salesperson Zoho Books untuk sales order ini (dicocokkan lewat nama; dibuat bila belum ada).
+     * Null bila order tanpa sales atau Zoho menolak: tidak boleh menggagalkan sinkron order.
+     */
+    public function resolveSalespersonId(Order $order): ?string
+    {
+        try {
+            $name = trim((string) ($order->sales?->name ?? ''));
+            if ($name === '') {
+                return null;
+            }
+
+            $list = $this->client()->get("{$this->apiDomain}/books/v3/salespersons");
+            if ($list->successful()) {
+                foreach ((array) $list->json('data', $list->json('salespersons', [])) as $sp) {
+                    if (mb_strtolower(trim((string) ($sp['salesperson_name'] ?? ''))) === mb_strtolower($name)) {
+                        return (string) $sp['salesperson_id'];
+                    }
+                }
+            }
+
+            $created = $this->client()->post("{$this->apiDomain}/books/v3/salespersons", ['salesperson_name' => $name]);
+            if ($created->successful()) {
+                return (string) ($created->json('data.salesperson_id') ?? $created->json('salesperson.salesperson_id') ?? '') ?: null;
+            }
+
+            Log::warning('Zoho: salesperson tidak dapat dibuat', ['order_number' => $order->order_number, 'sales' => $name, 'body' => $created->body()]);
+        } catch (\Throwable $e) {
+            Log::warning('Zoho: gagal menentukan salesperson', ['order_number' => $order->order_number, 'error' => $e->getMessage()]);
+        }
+
+        return null;
+    }
+
+    /**
      * Get Sales Order details from Zoho Books
      */
     public function getSalesOrder(string $salesorderId): ?array
@@ -785,6 +829,11 @@ class ZohoService
                     'shipping_charge' => $order->shipping_cost ?? 0,
                 ], $itemLevelDiscount, $adjustmentPayload);
 
+                $salespersonId = $this->resolveSalespersonId($order);
+                if ($salespersonId) {
+                    $soData['salesperson_id'] = $salespersonId;
+                }
+
                 $soResponse = $this->client()->post("{$this->apiDomain}/books/v3/salesorders", $soData);
 
                 if (!$soResponse->successful()) {
@@ -794,7 +843,7 @@ class ZohoService
                 $soRecord = $soResponse->json('salesorder') ?? [];
                 $salesorderId = $soRecord['salesorder_id'] ?? null;
                 $zohoLineItems = $soRecord['line_items'] ?? [];
-                $order->update(['zoho_salesorder_id' => $salesorderId]);
+                $order->update(['zoho_salesorder_id' => $salesorderId, 'zoho_salesorder_number' => $soRecord['salesorder_number'] ?? null]);
 
                 // Open SO
                 $this->openSalesOrder($salesorderId);
@@ -863,6 +912,10 @@ class ZohoService
                     'shipping_charge' => $order->shipping_cost ?? 0,
                 ], $invoiceTotals);
 
+                if ($salespersonId = $this->resolveSalespersonId($order)) {
+                    $invData['salesperson_id'] = $salespersonId;
+                }
+
                 $invResponse = $this->client()->post("{$this->apiDomain}/books/v3/invoices", $invData);
 
                 if (!$invResponse->successful()) {
@@ -871,7 +924,7 @@ class ZohoService
 
                 $invoiceId = $invResponse->json('invoice.invoice_id');
                 $invoiceBalance = (float) $invResponse->json('invoice.balance');
-                $order->update(['zoho_invoice_id' => $invoiceId]);
+                $order->update(['zoho_invoice_id' => $invoiceId, 'zoho_invoice_number' => $invResponse->json('invoice.invoice_number')]);
 
                 // Mark Invoice as Sent
                 $this->markInvoiceAsSent($invoiceId);
@@ -915,7 +968,7 @@ class ZohoService
 
                 if ($payResponse->successful()) {
                     $paymentId = $payResponse->json('payment.payment_id');
-                    $order->update(['zoho_payment_id' => $paymentId]);
+                    $order->update(['zoho_payment_id' => $paymentId, 'zoho_payment_number' => $payResponse->json('payment.payment_number')]);
                 } else {
                     throw new \Exception('Failed to create Payment: ' . $payResponse->body());
                 }
@@ -1021,7 +1074,7 @@ class ZohoService
                 return;
             }
 
-            $order->update(['zoho_package_id' => $response->json('package.package_id')]);
+            $order->update(['zoho_package_id' => $response->json('package.package_id'), 'zoho_package_number' => $response->json('package.package_number')]);
             Log::info('Zoho: package dengan batch dibuat', ['order_number' => $order->order_number, 'package_id' => $order->zoho_package_id]);
 
             $this->createShipmentForPackage($order, $salesorderId, (string) $order->zoho_package_id);
@@ -1055,7 +1108,7 @@ class ZohoService
                 return;
             }
 
-            $order->update(['zoho_shipment_id' => $response->json('shipmentorder.shipment_id')]);
+            $order->update(['zoho_shipment_id' => $response->json('shipmentorder.shipment_id'), 'zoho_shipment_number' => $response->json('shipmentorder.shipment_number')]);
             Log::info('Zoho: shipment dibuat', ['order_number' => $order->order_number, 'shipment_id' => $order->zoho_shipment_id]);
         } catch (\Throwable $e) {
             Log::error('Zoho: error membuat shipment', ['order_number' => $order->order_number, 'error' => $e->getMessage()]);
