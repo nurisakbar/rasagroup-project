@@ -58,6 +58,8 @@ return [
         'sales_account_code' => env('ZOHO_SALES_ACCOUNT_CODE', '41101'),
         // Akun "Deposit To" pada Payment Receipt (Faspay Clearing, kode 11202).
         'payment_account_id' => env('ZOHO_PAYMENT_ACCOUNT_ID', '7386545000007590003'),
+        // true = setelah SO/invoice dibuat, buat Package di Zoho berisi batch yang dialokasikan (batch dilacak di level paket).
+        'package_with_batch' => filter_var(env('ZOHO_PACKAGE_WITH_BATCH', false), FILTER_VALIDATE_BOOLEAN),
     ],
 
     'faspay' => [

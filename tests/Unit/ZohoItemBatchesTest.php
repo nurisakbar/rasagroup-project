@@ -16,7 +16,7 @@ class ZohoItemBatchesTest extends TestCase
         config(['services.zoho.org_id' => 'org1', 'services.zoho.enabled' => true]);
         Cache::put('zoho_access_token', 'tok', 60);
         Http::fake(['*/items/batches*' => Http::response(['batches' => [
-            ['batch_number' => 'A1', 'expiry_date' => '2026-12-31', 'associated_locations' => [
+            ['batch_id' => 'B-A1', 'batch_number' => 'A1', 'expiry_date' => '2026-12-31', 'associated_locations' => [
                 ['location_id' => 'L1', 'balance_quantity' => 3], ['location_id' => 'L2', 'balance_quantity' => 9]]],
             ['batch_number' => 'B2', 'expiry_date' => '', 'associated_locations' => [['location_id' => 'L2', 'balance_quantity' => 5]]],
             ['batch_number' => 'C3', 'expiry_date' => '2027-01-01', 'associated_locations' => [['location_id' => 'L1', 'balance_quantity' => 0]]],
@@ -24,7 +24,7 @@ class ZohoItemBatchesTest extends TestCase
 
         $out = (new ZohoService())->getItemBatchesAtLocation('item1', 'L1');
 
-        $this->assertSame([['batch_number' => 'A1', 'expiry_date' => '2026-12-31', 'qty' => 3.0]], $out);
+        $this->assertSame([['batch_id' => 'B-A1', 'batch_number' => 'A1', 'expiry_date' => '2026-12-31', 'qty' => 3.0]], $out);
     }
 
     #[Test]
