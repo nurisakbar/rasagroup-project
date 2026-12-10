@@ -109,4 +109,27 @@ class ZohoPackageBatchLinesTest extends TestCase
             true
         ));
     }
+
+    #[Test]
+    public function permintaan_shipment_membawa_package_ids_dan_salesorder_id(): void
+    {
+        config(['services.zoho.org_id' => 'org1', 'services.zoho.enabled' => true]);
+        Cache::put('zoho_access_token', 'tok', 60);
+        Http::fake(['*/shipmentorders*' => Http::response(['shipmentorder' => ['shipment_id' => 'SH1']])]);
+
+        $order = new \App\Models\Order(['order_number' => 'W1']);
+
+        $m = new \ReflectionMethod(ZohoService::class, 'createShipmentForPackage');
+        $m->setAccessible(true);
+        $m->invoke(new ZohoService(), $order, 'SO123', 'PKG9');
+
+        Http::assertSent(function ($request) {
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $q);
+
+            return str_contains($request->url(), '/inventory/v1/shipmentorders')
+                && ($q['salesorder_id'] ?? null) === 'SO123'
+                && ($q['package_ids'] ?? null) === 'PKG9'
+                && ($q['organization_id'] ?? null) === 'org1';
+        });
+    }
 }
