@@ -22,23 +22,24 @@
                 <div class="row">
                     <div class="col-lg-12">
                         @if($bonusRules->isNotEmpty())
-                            <div class="section-title style-2 mb-30">
-                                <h3>Promo Bonus Pembelian</h3>
-                                <p>Beli produk tertentu, dapatkan bonus.</p>
-                            </div>
                             <div class="row mb-50">
                                 @foreach($bonusRules as $rule)
                                     <div class="col-lg-4 col-md-6 mb-30">
-                                        <div style="border: 1px solid #E3D6C8; border-radius: 14px; background: #fffaf3; overflow: hidden; height: 100%;">
-                                            @if($rule->image_url)
-                                                <img src="{{ $rule->image_url }}" alt="{{ $rule->name }}" style="width: 100%; aspect-ratio: 16 / 9; object-fit: cover;">
-                                            @endif
-                                            <div style="padding: 16px 18px;">
-                                                <h5 style="color: #6A1B1B; font-weight: 800;"><i class="fi-rs-gift mr-5"></i>{{ $rule->name }}</h5>
-                                                @include('cart._bonus_howto', ['rule' => $rule])
-                                                <a href="{{ route('cart.index') }}" class="btn btn-xs mt-15">Belanja Sekarang <i class="fi-rs-arrow-small-right"></i></a>
+                                        <a href="{{ route('promo.bonus.show', $rule->id) }}" class="d-block h-100" style="color: inherit; text-decoration: none;">
+                                            <div style="border: 1px solid #E3D6C8; border-radius: 14px; background: #fffaf3; overflow: hidden; height: 100%;">
+                                                @if($rule->image_url)
+                                                    <img src="{{ $rule->image_url }}" alt="{{ $rule->name }}" style="width: 100%; aspect-ratio: 16 / 9; object-fit: cover;">
+                                                @endif
+                                                <div style="padding: 16px 18px;">
+                                                    <h5 style="color: #6A1B1B; font-weight: 800;"><i class="fi-rs-gift mr-5"></i>{{ $rule->name }}</h5>
+                                                    <div class="text-muted" style="font-size: 13px;">
+                                                        Beli {{ $rule->buy_qty }} {{ $rule->unitLabel() }}, dapat {{ $rule->gift_qty }} {{ $rule->unitLabel() }} bonus
+                                                        @if($rule->ends_at) &middot; sampai {{ $rule->ends_at->format('d/m/Y') }} @endif
+                                                    </div>
+                                                    <span class="btn btn-xs mt-15">Lihat Detail <i class="fi-rs-arrow-small-right"></i></span>
+                                                </div>
                                             </div>
-                                        </div>
+                                        </a>
                                     </div>
                                 @endforeach
                             </div>
