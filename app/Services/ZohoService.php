@@ -661,37 +661,37 @@ class ZohoService
     }
 
     /**
-     * ID Salesperson Zoho Books untuk sales order ini (dicocokkan lewat nama; dibuat bila belum ada).
-     * Null bila order tanpa sales atau Zoho menolak: tidak boleh menggagalkan sinkron order.
+     * Daftar Salesperson Zoho Books untuk pilihan mapping di admin (cache 10 menit).
+     *
+     * @return array<int, array{id: string, name: string}>
+     */
+    public function listSalespersons(bool $refresh = false): array
+    {
+        if ($refresh) {
+            Cache::forget('zoho_salespersons');
+        }
+
+        return Cache::remember('zoho_salespersons', 600, function () {
+            $response = $this->client()->get("{$this->apiDomain}/books/v3/salespersons");
+            if (! $response->successful()) {
+                throw new \RuntimeException('Gagal mengambil Salesperson Zoho: '.$response->body());
+            }
+
+            return collect($response->json('data', $response->json('salespersons', [])))
+                ->map(fn ($sp) => ['id' => (string) $sp['salesperson_id'], 'name' => trim((string) ($sp['salesperson_name'] ?? ''))])
+                ->filter(fn ($sp) => $sp['id'] !== '')
+                ->sortBy(fn ($sp) => mb_strtolower($sp['name']))
+                ->values()
+                ->all();
+        });
+    }
+
+    /**
+     * ID Salesperson Zoho untuk order ini: hanya dari mapping di data sales (users.zoho_salesperson_id).
      */
     public function resolveSalespersonId(Order $order): ?string
     {
-        try {
-            $name = trim((string) ($order->sales?->name ?? ''));
-            if ($name === '') {
-                return null;
-            }
-
-            $list = $this->client()->get("{$this->apiDomain}/books/v3/salespersons");
-            if ($list->successful()) {
-                foreach ((array) $list->json('data', $list->json('salespersons', [])) as $sp) {
-                    if (mb_strtolower(trim((string) ($sp['salesperson_name'] ?? ''))) === mb_strtolower($name)) {
-                        return (string) $sp['salesperson_id'];
-                    }
-                }
-            }
-
-            $created = $this->client()->post("{$this->apiDomain}/books/v3/salespersons", ['salesperson_name' => $name]);
-            if ($created->successful()) {
-                return (string) ($created->json('data.salesperson_id') ?? $created->json('salesperson.salesperson_id') ?? '') ?: null;
-            }
-
-            Log::warning('Zoho: salesperson tidak dapat dibuat', ['order_number' => $order->order_number, 'sales' => $name, 'body' => $created->body()]);
-        } catch (\Throwable $e) {
-            Log::warning('Zoho: gagal menentukan salesperson', ['order_number' => $order->order_number, 'error' => $e->getMessage()]);
-        }
-
-        return null;
+        return ($order->sales?->zoho_salesperson_id ?: null);
     }
 
     /**

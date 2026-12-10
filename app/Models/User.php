@@ -56,6 +56,7 @@ class User extends Authenticatable implements MustVerifyEmail
 
     protected $fillable = [
         'name',
+        'zoho_salesperson_id',
         'email',
         'password',
         'is_active',

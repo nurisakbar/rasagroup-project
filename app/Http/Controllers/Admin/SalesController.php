@@ -126,7 +126,16 @@ class SalesController extends Controller
 
         $hubs = $this->outletHubs($sale->warehouse_id);
 
-        return view('admin.sales.edit', compact('sale', 'hubs'));
+        try {
+            $zohoSalespersons = app(\App\Services\ZohoService::class)->listSalespersons(request()->boolean('refresh_zoho'));
+        } catch (\Throwable $e) {
+            $zohoSalespersons = [];
+            session()->flash('zoho_error', 'Daftar Salesperson Zoho tidak dapat diambil saat ini.');
+        }
+        $zohoTaken = User::where('role', User::ROLE_SALES)->whereNotNull('zoho_salesperson_id')
+            ->where('id', '!=', $sale->id)->pluck('name', 'zoho_salesperson_id')->all();
+
+        return view('admin.sales.edit', compact('sale', 'hubs', 'zohoSalespersons', 'zohoTaken'));
     }
 
     public function update(Request $request, User $sale)
@@ -155,11 +164,13 @@ class SalesController extends Controller
             'sales_code' => 'nullable|string|max:255',
             'warehouse_id' => ['nullable', Rule::in($this->outletHubs($sale->warehouse_id)->pluck('id')->all())],
             'monthly_target' => 'nullable|numeric',
+            'zoho_salesperson_id' => 'nullable|string|max:64',
             'password' => 'nullable|string|min:8|confirmed',
             'is_active' => 'nullable|boolean',
         ]);
 
         $data = [
+            'zoho_salesperson_id' => $request->zoho_salesperson_id ?: null,
             'name' => $request->name,
             'email' => $request->email,
             'phone' => $request->phone,

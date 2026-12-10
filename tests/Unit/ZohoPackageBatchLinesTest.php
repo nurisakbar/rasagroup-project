@@ -149,18 +149,32 @@ class ZohoPackageBatchLinesTest extends TestCase
     }
 
     #[Test]
-    public function salesperson_dicocokkan_lewat_nama_atau_null_tanpa_sales(): void
+    public function salesperson_diambil_dari_mapping_data_sales(): void
+    {
+        $order = new \App\Models\Order(['order_number' => 'W1']);
+        $order->setRelation('sales', new \App\Models\User(['name' => 'Tumiran', 'zoho_salesperson_id' => 'SP1']));
+        $this->assertSame('SP1', (new ZohoService())->resolveSalespersonId($order));
+
+        $belum = new \App\Models\Order(['order_number' => 'W2']);
+        $belum->setRelation('sales', new \App\Models\User(['name' => 'Tanpa Mapping']));
+        $this->assertNull((new ZohoService())->resolveSalespersonId($belum));
+
+        $tanpa = new \App\Models\Order(['order_number' => 'W3']);
+        $tanpa->setRelation('sales', null);
+        $this->assertNull((new ZohoService())->resolveSalespersonId($tanpa));
+    }
+
+    #[Test]
+    public function daftar_salesperson_zoho_dipetakan_dan_diurutkan(): void
     {
         config(['services.zoho.org_id' => 'org1', 'services.zoho.enabled' => true]);
         Cache::put('zoho_access_token', 'tok', 60);
-        Http::fake(['*/salespersons*' => Http::response(['data' => [['salesperson_id' => 'SP1', 'salesperson_name' => 'Tumiran']]])]);
+        Cache::forget('zoho_salespersons');
+        Http::fake(['*/salespersons*' => Http::response(['data' => [
+            ['salesperson_id' => '2', 'salesperson_name' => 'Zed'],
+            ['salesperson_id' => '1', 'salesperson_name' => 'andi '],
+        ]])]);
 
-        $order = new \App\Models\Order(['order_number' => 'W1']);
-        $order->setRelation('sales', new \App\Models\User(['name' => 'tumiran']));
-        $this->assertSame('SP1', (new ZohoService())->resolveSalespersonId($order));
-
-        $tanpa = new \App\Models\Order(['order_number' => 'W2']);
-        $tanpa->setRelation('sales', null);
-        $this->assertNull((new ZohoService())->resolveSalespersonId($tanpa));
+        $this->assertSame([['id' => '1', 'name' => 'andi'], ['id' => '2', 'name' => 'Zed']], (new ZohoService())->listSalespersons(true));
     }
 }
