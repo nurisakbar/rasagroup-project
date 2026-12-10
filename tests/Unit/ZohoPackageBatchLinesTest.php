@@ -61,4 +61,27 @@ class ZohoPackageBatchLinesTest extends TestCase
         $this->assertNull($svc->buildPackageLines([$this->item([])], $this->so(), 'LOC'));
         $this->assertNull($svc->buildPackageLines([$this->item([['lot_serial' => 'X', 'qty' => 2, 'zoho_batch_id' => 'ZB1']])], $this->so(), 'LOC'));
     }
+
+    #[Test]
+    public function permintaan_package_membawa_salesorder_id_dan_organization_id(): void
+    {
+        config(['services.zoho.org_id' => 'org1', 'services.zoho.enabled' => true]);
+        Cache::put('zoho_access_token', 'tok', 60);
+        Http::fake(['*/packages*' => Http::response(['code' => 1002, 'message' => 'x'], 400)]);
+
+        $order = new \App\Models\Order(['order_number' => 'W1']);
+        $order->setRelation('items', collect([$this->item([['lot_serial' => 'X', 'qty' => 3, 'zoho_batch_id' => 'ZB1']])]));
+
+        $m = new \ReflectionMethod(ZohoService::class, 'createPackageWithBatches');
+        $m->setAccessible(true);
+        $m->invoke(new ZohoService(), $order, 'SO123', $this->so(), 'LOC');
+
+        Http::assertSent(function ($request) {
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $q);
+
+            return str_contains($request->url(), '/inventory/v1/packages')
+                && ($q['salesorder_id'] ?? null) === 'SO123'
+                && ($q['organization_id'] ?? null) === 'org1';
+        });
+    }
 }

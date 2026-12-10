@@ -1000,7 +1000,8 @@ class ZohoService
                 return;
             }
 
-            $response = $this->client()->post("{$this->apiDomain}/inventory/v1/packages?salesorder_id={$salesorderId}", [
+            // salesorder_id lewat withQueryParameters: query string di URL akan ditimpa opsi query client() (organization_id).
+            $response = $this->client()->withQueryParameters(['salesorder_id' => $salesorderId])->post("{$this->apiDomain}/inventory/v1/packages", [
                 'date' => now('Asia/Jakarta')->toDateString(),
                 'line_items' => $lines,
                 'notes' => 'Order '.$order->order_number,
