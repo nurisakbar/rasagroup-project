@@ -60,6 +60,8 @@ return [
         'payment_account_id' => env('ZOHO_PAYMENT_ACCOUNT_ID', '7386545000007590003'),
         // true = setelah SO/invoice dibuat, buat Package di Zoho berisi batch yang dialokasikan (batch dilacak di level paket).
         'package_with_batch' => filter_var(env('ZOHO_PACKAGE_WITH_BATCH', false), FILTER_VALIDATE_BOOLEAN),
+        // true = batch yang dialokasikan ditulis di baris Invoice Zoho (tanpa Package), lewat update invoice setelah dibuat.
+        'batch_on_invoice' => filter_var(env('ZOHO_BATCH_ON_INVOICE', false), FILTER_VALIDATE_BOOLEAN),
     ],
 
     'faspay' => [
