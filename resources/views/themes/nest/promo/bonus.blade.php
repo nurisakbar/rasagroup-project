@@ -42,20 +42,28 @@
 
                     @include('cart._bonus_howto', ['rule' => $rule])
 
+                </div>
+            </div>
+            <div class="row">
+                <div class="col-lg-12">
                     <h4 class="mt-40 mb-20">Produk yang Harus Dibeli</h4>
-                    <div class="row product-grid-4">
+                    <div class="row product-grid">
                         @foreach($rule->buyProducts as $product)
                             @include('themes.nest.partials.product-card', ['product' => $product])
                         @endforeach
                     </div>
 
                     <h4 class="mt-40 mb-20">{{ $rule->isFixed() ? 'Bonus yang Didapat' : 'Pilihan Bonus' }}</h4>
-                    <div class="row product-grid-4">
+                    <div class="row product-grid">
                         @foreach($rule->giftProducts as $product)
                             @include('themes.nest.partials.product-card', ['product' => $product])
                         @endforeach
                     </div>
 
+                </div>
+            </div>
+            <div class="row">
+                <div class="col-xl-10 col-lg-12 m-auto">
                     <div class="mt-40 mb-30">
                         <a href="{{ route('cart.index') }}" class="btn">Lihat Keranjang <i class="fi-rs-arrow-small-right"></i></a>
                     </div>
