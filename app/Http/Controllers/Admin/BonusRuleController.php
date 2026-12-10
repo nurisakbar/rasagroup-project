@@ -89,7 +89,7 @@ class BonusRuleController extends Controller
     public function searchProducts(Request $request)
     {
         $keyword = trim((string) $request->get('q', ''));
-        $query = Product::query()->where('status', 'active')->orderByRaw('COALESCE(commercial_name, name) ASC');
+        $query = Product::query()->sellable()->orderByRaw('COALESCE(commercial_name, name) ASC');
         if ($keyword !== '') {
             $query->where(fn ($q) => $q->where('name', 'like', "%{$keyword}%")
                 ->orWhere('code', 'like', "%{$keyword}%")

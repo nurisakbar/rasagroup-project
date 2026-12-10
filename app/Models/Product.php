@@ -254,6 +254,19 @@ class Product extends Model
     }
 
     /**
+     * Produk aktif untuk dijual: status aktif, harga > 0, dan terdaftar di Jubelio atau QAD (sync_sources),
+     * sama dengan syarat tampil di etalase (pembeli umum: Jubelio, distributor: QAD).
+     *
+     * @param  \Illuminate\Database\Eloquent\Builder  $query
+     */
+    public function scopeSellable($query): void
+    {
+        $query->where('status', 'active')
+            ->where('price', '>', 0)
+            ->where(fn ($q) => $q->whereJsonContains('sync_sources', 'jubelio')->orWhereJsonContains('sync_sources', 'qad'));
+    }
+
+    /**
      * Hanya produk dengan harga > 0 untuk tampilan pembeli (storefront).
      *
      * @param  \Illuminate\Database\Eloquent\Builder  $query
