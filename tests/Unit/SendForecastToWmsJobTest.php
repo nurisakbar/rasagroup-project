@@ -63,4 +63,40 @@ class SendForecastToWmsJobTest extends TestCase
         $this->assertFalse((new WmsService())->sendCommercialForecast(['cycle_code' => 'x'], $error));
         $this->assertStringContainsString('422', $error);
     }
+
+    #[Test]
+    public function request_dengan_semua_qty_nol_tidak_dibuat(): void
+    {
+        $rows = [['code' => 'A', 'qty' => array_fill(1, 12, 0), 'touched' => [12]]];
+
+        $this->assertSame([], SendForecastToWmsJob::buildPayloads('CS1', 2026, $rows));
+    }
+
+    #[Test]
+    public function baris_ditolak_wms_dibuang_dan_sisanya_dikirim(): void
+    {
+        $lines = [
+            ['item_code' => 'BAD', 'year' => 2026, 'month' => 12, 'qty' => 5],
+            ['item_code' => 'OK', 'year' => 2026, 'month' => 12, 'qty' => 7],
+            ['item_code' => 'BAD', 'year' => 2026, 'month' => 11, 'qty' => 1],
+        ];
+
+        $sisa = SendForecastToWmsJob::withoutInvalid($lines, [['item_code' => 'BAD', 'year' => 2026, 'month' => 12, 'reason' => 'unknown_item']]);
+
+        $this->assertSame(['OK', 'BAD'], array_column($sisa, 'item_code'));
+        $this->assertTrue(SendForecastToWmsJob::hasQty($sisa));
+        $this->assertFalse(SendForecastToWmsJob::hasQty([['item_code' => 'x', 'year' => 2026, 'month' => 1, 'qty' => 0]]));
+    }
+
+    #[Test]
+    public function wms_422_invalid_lines_mengembalikan_daftar_baris(): void
+    {
+        config(['services.wms.api_url' => 'https://wms.test/api/v1/external', 'services.wms.api_key' => 'k']);
+        Http::fake(['*' => Http::response(['success' => false, 'code' => 'invalid_lines', 'message' => 'x', 'data' => ['errors' => [['item_code' => 'BAD', 'year' => 2026, 'month' => 12, 'reason' => 'unknown_item']]]], 422)]);
+
+        $r = (new WmsService())->postCommercialForecast(['cycle_code' => 'c', 'lines' => []]);
+
+        $this->assertFalse($r['ok']);
+        $this->assertSame('BAD', $r['invalid'][0]['item_code']);
+    }
 }

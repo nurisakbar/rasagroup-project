@@ -92,16 +92,33 @@ class SendForecastToWmsJob implements ShouldQueue, ShouldBeUniqueUntilProcessing
             return;
         }
 
+        $rejected = [];
         foreach ($payloads as $payload) {
-            if (! $wms->sendCommercialForecast($payload, $error)) {
-                $this->mark($forecast, 'failed', $error);
-                $this->fail(new \RuntimeException((string) $error));
+            // WMS menolak seluruh request bila ada baris tidak valid: buang baris itu lalu kirim sisanya.
+            for ($attempt = 0; $attempt < 3; $attempt++) {
+                $result = $wms->postCommercialForecast($payload);
+                if ($result['ok'] || ! $result['invalid']) {
+                    break;
+                }
+                foreach ($result['invalid'] as $bad) {
+                    $rejected[] = ($bad['item_code'] ?? '?').' '.($bad['year'] ?? '').'-'.($bad['month'] ?? '').': '.($bad['reason'] ?? 'ditolak');
+                }
+                $payload['lines'] = self::withoutInvalid($payload['lines'], $result['invalid']);
+                if (! self::hasQty($payload['lines'])) {
+                    $result = ['ok' => true, 'error' => null, 'invalid' => []];
+                    break;
+                }
+            }
+
+            if (! $result['ok']) {
+                $this->mark($forecast, 'failed', $result['error']);
+                $this->fail(new \RuntimeException((string) $result['error']));
 
                 return;
             }
         }
 
-        $this->mark($forecast, 'success', null);
+        $this->mark($forecast, $rejected ? 'partial' : 'success', $rejected ? 'Ditolak WMS: '.implode('; ', array_unique($rejected)) : null);
     }
 
     public function failed(\Throwable $e): void
@@ -117,10 +134,10 @@ class SendForecastToWmsJob implements ShouldQueue, ShouldBeUniqueUntilProcessing
         $forecast->forceFill([
             'wms_status' => $status,
             'wms_error' => $error ? mb_substr($error, 0, 1000) : null,
-            'wms_sent_at' => $status === 'success' ? now() : $forecast->wms_sent_at,
+            'wms_sent_at' => in_array($status, ['success', 'partial'], true) ? now() : $forecast->wms_sent_at,
         ])->save();
 
-        if ($status === 'failed') {
+        if ($status !== 'success') {
             Log::warning('Forecast ke WMS gagal', ['forecast_id' => $forecast->id, 'error' => $error]);
         }
     }
@@ -148,9 +165,40 @@ class SendForecastToWmsJob implements ShouldQueue, ShouldBeUniqueUntilProcessing
 
         $payloads = [];
         foreach ($byQuarter as $quarter => $lines) {
+            // WMS menolak request yang seluruh qty-nya 0 (nothing_to_submit).
+            if (! self::hasQty($lines)) {
+                continue;
+            }
             $payloads[] = ['cycle_code' => "FC-{$year}-Q{$quarter}", 'ship_to_code' => $shipToCode, 'lines' => $lines];
         }
 
         return $payloads;
+    }
+
+    /** @param  array<int, array<string, mixed>>  $lines */
+    public static function hasQty(array $lines): bool
+    {
+        foreach ($lines as $line) {
+            if ((int) ($line['qty'] ?? 0) > 0) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $lines
+     * @param  array<int, array<string, mixed>>  $invalid  baris galat WMS (item_code, year, month)
+     * @return array<int, array<string, mixed>>
+     */
+    public static function withoutInvalid(array $lines, array $invalid): array
+    {
+        $keys = [];
+        foreach ($invalid as $bad) {
+            $keys[($bad['item_code'] ?? '').'|'.($bad['year'] ?? '').'|'.($bad['month'] ?? '')] = true;
+        }
+
+        return array_values(array_filter($lines, fn ($l) => ! isset($keys[$l['item_code'].'|'.$l['year'].'|'.$l['month']])));
     }
 }

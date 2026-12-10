@@ -707,15 +707,15 @@ class WmsService
 
     /**
      * Kirim forecast commercial ke WMS (POST /forecasts/commercial).
+     * WMS menolak seluruh request bila ada baris tidak valid (422 invalid_lines); baris itu dikembalikan di 'invalid'.
      *
      * @param  array<string, mixed>  $payload
+     * @return array{ok: bool, error: ?string, invalid: array<int, array<string, mixed>>}
      */
-    public function sendCommercialForecast(array $payload, ?string &$error = null): bool
+    public function postCommercialForecast(array $payload): array
     {
         if (! $this->isConfigured()) {
-            $error = 'WMS API belum dikonfigurasi.';
-
-            return false;
+            return ['ok' => false, 'error' => 'WMS API belum dikonfigurasi.', 'invalid' => []];
         }
 
         $url = rtrim((string) config('services.wms.api_url'), '/') . '/forecasts/commercial';
@@ -727,18 +727,29 @@ class WmsService
                 'Content-Type' => 'application/json',
             ])->timeout(30)->post($url, $payload);
         } catch (\Throwable $e) {
-            $error = $e->getMessage();
-
-            return false;
+            return ['ok' => false, 'error' => $e->getMessage(), 'invalid' => []];
         }
 
-        if (! $response->successful()) {
-            $error = 'WMS HTTP ' . $response->status() . ': ' . mb_substr($response->body(), 0, 500);
-            Log::error('WmsService: forecast gagal', ['status' => $response->status(), 'body' => $response->body(), 'cycle_code' => $payload['cycle_code'] ?? null]);
-
-            return false;
+        if ($response->successful()) {
+            return ['ok' => true, 'error' => null, 'invalid' => []];
         }
 
-        return true;
+        $invalid = $response->json('code') === 'invalid_lines' ? (array) $response->json('data.errors', []) : [];
+        Log::error('WmsService: forecast gagal', ['status' => $response->status(), 'body' => $response->body(), 'cycle_code' => $payload['cycle_code'] ?? null]);
+
+        return [
+            'ok' => false,
+            'error' => 'WMS HTTP ' . $response->status() . ': ' . mb_substr((string) ($response->json('message') ?: $response->body()), 0, 500),
+            'invalid' => $invalid,
+        ];
+    }
+
+    /** Versi sederhana: true bila diterima; pesan galat lewat $error. */
+    public function sendCommercialForecast(array $payload, ?string &$error = null): bool
+    {
+        $result = $this->postCommercialForecast($payload);
+        $error = $result['error'];
+
+        return $result['ok'];
     }
 }
