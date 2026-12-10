@@ -86,37 +86,27 @@ class ZohoPackageBatchLinesTest extends TestCase
     }
 
     #[Test]
-    public function batch_ditulis_ke_invoice_lewat_update_tanpa_mengubah_field_baris(): void
+    public function baris_untuk_invoice_memuat_batch_in_id_dari_nomor_batch(): void
     {
         config(['services.zoho.org_id' => 'org1', 'services.zoho.enabled' => true]);
         Cache::put('zoho_access_token', 'tok', 60);
-        Http::fake(function ($request) {
-            if ($request->method() === 'GET') {
-                return Http::response(['invoice' => ['customer_id' => 'C1', 'line_items' => [
-                    ['line_item_id' => 'IL1', 'item_id' => 'I1', 'quantity' => 3, 'rate' => 100, 'discount' => 0, 'tax_id' => 'T1', 'location_id' => 'LOC'],
-                ]]]);
-            }
+        Http::fake(['*/items/batches*' => Http::response(['batches' => [
+            ['batch_id' => 'ZB9', 'batch_in_id' => 'IN9', 'batch_number' => 'A08', 'expiry_date' => '2027-10-15', 'associated_locations' => [['location_id' => 'LOC', 'balance_quantity' => 5]]],
+        ]])]);
 
-            return Http::response(['code' => 0, 'message' => 'ok']);
-        });
+        $lines = (new ZohoService())->buildPackageLines(
+            [$this->item([['lot_serial' => 'A08', 'qty' => 3, 'zoho_batch_id' => 'ZB9']])],
+            $this->so(),
+            'LOC',
+            true
+        );
 
-        $order = new \App\Models\Order(['order_number' => 'W1']);
-        $order->setRelation('items', collect([$this->item([['lot_serial' => 'X', 'qty' => 3, 'zoho_batch_id' => 'ZB1']])]));
-        $m = new \ReflectionMethod(ZohoService::class, 'attachBatchesToInvoice');
-        $m->setAccessible(true);
-        $m->invoke(new ZohoService(), $order, 'INV1', $this->so(), 'LOC');
-
-        Http::assertSent(function ($request) {
-            if ($request->method() !== 'PUT') {
-                return false;
-            }
-            $line = $request['line_items'][0] ?? [];
-
-            return str_contains($request->url(), '/inventory/v1/invoices/INV1')
-                && ($line['line_item_id'] ?? null) === 'IL1'
-                && ($line['rate'] ?? null) === 100
-                && ($line['tax_id'] ?? null) === 'T1'
-                && ($line['batches'][0]['batch_id'] ?? null) === 'ZB1';
-        });
+        $this->assertSame([['batch_id' => 'ZB9', 'out_quantity' => 3.0, 'batch_in_id' => 'IN9']], $lines[0]['batches']);
+        $this->assertNull((new ZohoService())->buildPackageLines(
+            [$this->item([['lot_serial' => 'TIDAK-ADA', 'qty' => 3, 'zoho_batch_id' => 'ZB9']])],
+            $this->so(),
+            'LOC',
+            true
+        ));
     }
 }

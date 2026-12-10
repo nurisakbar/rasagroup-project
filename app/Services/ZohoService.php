@@ -166,7 +166,7 @@ class ZohoService
      * Batch (nomor, kedaluwarsa, sisa) satu item Zoho pada satu lokasi. Hanya membaca.
      * Gagal / tidak ada batch → array kosong (tarikan stok tidak ikut gagal).
      *
-     * @return array<int, array{batch_id: string, batch_number: string, expiry_date: ?string, qty: float}>
+     * @return array<int, array{batch_id: string, batch_in_id: string, batch_number: string, expiry_date: ?string, qty: float}>
      */
     public function getItemBatchesAtLocation(string $itemId, string $locationId): array
     {
@@ -196,6 +196,7 @@ class ZohoService
             if ($qty > 0) {
                 $out[] = [
                     'batch_id' => (string) ($row['batch_id'] ?? ''),
+                    'batch_in_id' => (string) ($row['batch_in_id'] ?? ''),
                     'batch_number' => (string) ($row['batch_number'] ?? ''),
                     'expiry_date' => ($row['expiry_date'] ?? '') ?: null,
                     'qty' => $qty,
@@ -820,8 +821,10 @@ class ZohoService
                 // Invoice yang ditautkan ke baris SO membuat Zoho melacak batch di Package (track_batch_for_package=true)
                 // dan mengabaikan batch di invoice. Invoice tanpa tautan SO menyimpan batch langsung di invoice.
                 // Maka bila batch semua baris lengkap, invoice dibuat tanpa salesorder_item_id lalu batch ditulis.
-                $batchOnInvoice = (bool) config('services.zoho.batch_on_invoice')
-                    && $this->buildPackageLines($order->items, array_values($zohoLineItems), (string) $locationId) !== null;
+                $invoiceBatchLines = config('services.zoho.batch_on_invoice')
+                    ? $this->buildPackageLines($order->items, array_values($zohoLineItems), (string) $locationId, true)
+                    : null;
+                $batchOnInvoice = $invoiceBatchLines !== null;
 
                 $invoiceLineItems = [];
                 foreach (array_values($zohoLineItems) as $index => $zItem) {
@@ -870,7 +873,37 @@ class ZohoService
                     'shipping_charge' => $order->shipping_cost ?? 0,
                 ], $invoiceTotals);
 
-                $invResponse = $this->client()->post("{$this->apiDomain}/books/v3/invoices", $invData);
+                $invResponse = null;
+                if ($batchOnInvoice) {
+                    // Format batch di baris invoice Books tidak didokumentasikan: coba beberapa bentuk sampai diterima.
+                    $variants = [
+                        'batch_in_id' => fn ($b) => ['batch_in_id' => $b['batch_in_id'], 'out_quantity' => $b['out_quantity']],
+                        'batch_id' => fn ($b) => ['batch_id' => $b['batch_id'], 'out_quantity' => $b['out_quantity']],
+                        'keduanya' => fn ($b) => $b,
+                    ];
+                    foreach ($variants as $name => $format) {
+                        $data = $invData;
+                        foreach ($data['line_items'] as $i => $li) {
+                            $data['line_items'][$i]['batches'] = array_map($format, $invoiceBatchLines[$i]['batches']);
+                        }
+                        $invResponse = $this->client()->post("{$this->apiDomain}/books/v3/invoices", $data);
+                        if ($invResponse->successful()) {
+                            Log::info('Zoho: invoice dengan batch dibuat', ['order_number' => $order->order_number, 'format' => $name]);
+                            break;
+                        }
+                        Log::warning('Zoho: invoice dengan batch ditolak', ['order_number' => $order->order_number, 'format' => $name, 'body' => $invResponse->body()]);
+                    }
+
+                    // Semua bentuk ditolak: kembali ke invoice yang ditautkan ke SO (tanpa batch) agar order tetap tersinkron.
+                    if (! $invResponse->successful()) {
+                        foreach (array_values($zohoLineItems) as $i => $zItem) {
+                            $invData['line_items'][$i]['salesorder_item_id'] = $zItem['line_item_id'] ?? null;
+                        }
+                        $invResponse = $this->client()->post("{$this->apiDomain}/books/v3/invoices", $invData);
+                    }
+                } else {
+                    $invResponse = $this->client()->post("{$this->apiDomain}/books/v3/invoices", $invData);
+                }
 
                 if (!$invResponse->successful()) {
                     throw new \Exception('Failed to create Invoice: ' . $invResponse->body());
@@ -879,11 +912,6 @@ class ZohoService
                 $invoiceId = $invResponse->json('invoice.invoice_id');
                 $invoiceBalance = (float) $invResponse->json('invoice.balance');
                 $order->update(['zoho_invoice_id' => $invoiceId]);
-
-                // Batch di baris invoice (tanpa Package); gagal hanya dicatat di log.
-                if ($batchOnInvoice) {
-                    $this->attachBatchesToInvoice($order, (string) $invoiceId, array_values($zohoLineItems), (string) $locationId);
-                }
 
                 // Mark Invoice as Sent
                 $this->markInvoiceAsSent($invoiceId);
@@ -958,7 +986,7 @@ class ZohoService
      * @param  array<int, array<string, mixed>>  $soLineItems  line_items Sales Order Zoho (urutan = urutan item order)
      * @return array<int, array<string, mixed>>|null
      */
-    public function buildPackageLines(iterable $orderItems, array $soLineItems, string $locationId): ?array
+    public function buildPackageLines(iterable $orderItems, array $soLineItems, string $locationId, bool $withInIds = false): ?array
     {
         $lines = [];
         foreach (array_values(is_array($orderItems) ? $orderItems : iterator_to_array($orderItems, false)) as $i => $item) {
@@ -972,19 +1000,25 @@ class ZohoService
                 return null;
             }
 
-            $byNumber = null;
+            $lookup = null;
             $batches = [];
             foreach ($allocated as $b) {
                 $id = (string) ($b['zoho_batch_id'] ?? '');
-                if ($id === '') {
-                    $byNumber ??= collect($this->getItemBatchesAtLocation((string) $so['item_id'], $locationId))
-                        ->pluck('batch_id', 'batch_number')->all();
-                    $id = (string) ($byNumber[(string) ($b['lot_serial'] ?? '')] ?? '');
+                $inId = '';
+                if ($id === '' || $withInIds) {
+                    $lookup ??= collect($this->getItemBatchesAtLocation((string) $so['item_id'], $locationId))->keyBy('batch_number')->all();
+                    $found = $lookup[(string) ($b['lot_serial'] ?? '')] ?? null;
+                    $id = $id !== '' ? $id : (string) ($found['batch_id'] ?? '');
+                    $inId = (string) ($found['batch_in_id'] ?? '');
                 }
-                if ($id === '') {
+                if ($id === '' || ($withInIds && $inId === '')) {
                     return null;
                 }
-                $batches[] = ['batch_id' => $id, 'out_quantity' => (float) $b['qty']];
+                $entry = ['batch_id' => $id, 'out_quantity' => (float) $b['qty']];
+                if ($withInIds) {
+                    $entry['batch_in_id'] = $inId;
+                }
+                $batches[] = $entry;
             }
 
             if (abs(array_sum(array_column($batches, 'out_quantity')) - (float) $so['quantity']) > 0.0001) {
@@ -1031,61 +1065,6 @@ class ZohoService
             Log::info('Zoho: package dengan batch dibuat', ['order_number' => $order->order_number, 'package_id' => $order->zoho_package_id]);
         } catch (\Throwable $e) {
             Log::error('Zoho: error membuat package', ['order_number' => $order->order_number, 'error' => $e->getMessage()]);
-        }
-    }
-
-    /**
-     * Tulis batch yang dialokasikan ke baris Invoice Zoho lewat update invoice (Inventory API: line_items[].batches).
-     * Baris invoice dipasangkan dengan baris SO menurut urutan; semua field baris ikut dikirim ulang agar tidak berubah.
-     * Gagal / batch tidak lengkap hanya dicatat di log, sinkron order tetap berjalan.
-     *
-     * @param  array<int, array<string, mixed>>  $soLineItems
-     */
-    private function attachBatchesToInvoice(Order $order, string $invoiceId, array $soLineItems, string $locationId): void
-    {
-        try {
-            $order->loadMissing('items');
-            $packLines = $this->buildPackageLines($order->items, $soLineItems, $locationId);
-            if (! $packLines) {
-                Log::warning('Zoho: batch invoice dilewati, batch order belum lengkap/cocok', ['order_number' => $order->order_number]);
-
-                return;
-            }
-
-            $url = "{$this->apiDomain}/inventory/v1/invoices/{$invoiceId}";
-            $invoice = $this->client()->get($url)->json('invoice') ?? [];
-            $invLines = array_values($invoice['line_items'] ?? []);
-            if (count($invLines) !== count($packLines)) {
-                Log::warning('Zoho: batch invoice dilewati, jumlah baris invoice tidak sama', ['order_number' => $order->order_number]);
-
-                return;
-            }
-
-            $lines = [];
-            foreach ($invLines as $i => $l) {
-                $lines[] = array_filter([
-                    'line_item_id' => $l['line_item_id'] ?? null,
-                    'item_id' => $l['item_id'] ?? null,
-                    'quantity' => $l['quantity'] ?? null,
-                    'rate' => $l['rate'] ?? null,
-                    'discount' => $l['discount'] ?? null,
-                    'tax_id' => $l['tax_id'] ?? null,
-                    'location_id' => $l['location_id'] ?? null,
-                    'salesorder_item_id' => $l['salesorder_item_id'] ?? null,
-                    'batches' => $packLines[$i]['batches'],
-                ], fn ($v) => $v !== null);
-            }
-
-            $response = $this->client()->put($url, ['customer_id' => $invoice['customer_id'] ?? null, 'line_items' => $lines]);
-            if (! $response->successful()) {
-                Log::error('Zoho: gagal menulis batch ke invoice', ['order_number' => $order->order_number, 'body' => $response->body()]);
-
-                return;
-            }
-
-            Log::info('Zoho: batch ditulis di invoice', ['order_number' => $order->order_number, 'invoice_id' => $invoiceId]);
-        } catch (\Throwable $e) {
-            Log::error('Zoho: error menulis batch ke invoice', ['order_number' => $order->order_number, 'error' => $e->getMessage()]);
         }
     }
 }
