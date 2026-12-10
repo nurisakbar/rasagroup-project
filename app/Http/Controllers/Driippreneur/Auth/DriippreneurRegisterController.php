@@ -17,6 +17,7 @@ class DriippreneurRegisterController extends Controller
     public function create()
     {
         $salesUsers = User::where('role', User::ROLE_SALES)
+                          ->where('is_active', true)
                           ->whereNotNull('sales_code')
                           ->get(['sales_code', 'name']);
 

@@ -191,7 +191,7 @@ class CartController extends Controller
 
         $totalWeight = $this->calculateCartsTotalWeightGrams($carts);
         $totalWeightFormatted = $this->formatTotalWeightGrams($totalWeight);
-        $salesList = \App\Models\User::where('role', 'sales')->get();
+        $salesList = \App\Models\User::where('role', 'sales')->where('is_active', true)->get();
 
         $bonus = app(\App\Services\BonusService::class)->evaluate($carts, Auth::user());
 
