@@ -28,9 +28,9 @@
                                 <a href="{{ route('buyer.orders.index') }}" class="text-brand font-sm fw-bold mb-10 d-inline-block">
                                     <i class="fi-rs-arrow-left mr-5"></i> Kembali ke Daftar Pesanan
                                 </a>
-                                <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+                                <div class="d-flex flex-column gap-3">
                                     <h3 class="mb-0">Detail Pesanan <span class="text-brand">#{{ $order->order_number }}</span></h3>
-                                    <div class="d-flex flex-wrap align-items-center gap-2 mt-2 mt-md-0">
+                                    <div class="d-flex flex-wrap align-items-center gap-2">
                                         <a href="{{ route('buyer.orders.invoice', $order->id) }}" class="btn btn-brand rounded font-sm px-4" style="height: 42px; display: inline-flex; align-items: center; white-space: nowrap;">
                                             <i class="fi-rs-download mr-5"></i> {{ $order->isPaidOrTopApproved() ? 'Download Invoice' : 'Download Proforma Invoice' }}
                                         </a>
