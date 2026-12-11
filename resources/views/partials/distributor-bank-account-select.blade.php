@@ -40,6 +40,15 @@
 
 @once
 <style>
+    .dba-list { display: flex; flex-direction: column; gap: 10px; }
+    .dba-card { display: flex; align-items: center; gap: 14px; padding: 14px 16px; background: #fff; border: 1px solid #EADFD4; border-radius: 14px; box-shadow: 0 2px 8px rgba(106, 27, 27, 0.04); transition: border-color .2s, box-shadow .2s; }
+    .dba-card:hover { border-color: #D9C3B0; box-shadow: 0 6px 16px rgba(106, 27, 27, 0.08); }
+    .dba-logo { flex: 0 0 52px; width: 52px; height: 52px; border-radius: 12px; background: #FAF6F1; border: 1px solid #F0E6DC; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+    .dba-logo img { max-width: 40px; max-height: 26px; object-fit: contain; }
+    .dba-logo span { font-family: 'Fira Sans', sans-serif; font-weight: 800; font-size: 16px; color: #6A1B1B; letter-spacing: .5px; }
+    .dba-info { flex: 1 1 auto; min-width: 0; }
+    .dba-bank { font-size: 12px; font-weight: 700; color: #8A7B70; text-transform: uppercase; letter-spacing: .6px; }
+    .dba-name { font-size: 13px; color: #6B7280; }
     .dba-select { cursor: pointer; position: relative; margin: 0; }
     .dba-select input { position: absolute; opacity: 0; pointer-events: none; }
     .dba-radio { flex: 0 0 20px; height: 20px; border-radius: 50%; border: 2px solid #D9C3B0; background: #fff; transition: all .2s; position: relative; }
