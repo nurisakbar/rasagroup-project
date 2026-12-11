@@ -647,7 +647,31 @@ class DistributorController extends Controller
         
         $distributor->load('categoryDiscounts');
 
-        return view('admin.distributors.show', compact('distributor', 'stockStats', 'targetBelanjaData', 'brands', 'categories'));
+        $downline = $this->downlineOutlets($distributor);
+
+        return view('admin.distributors.show', compact('distributor', 'stockStats', 'targetBelanjaData', 'brands', 'categories', 'downline'));
+    }
+
+    /**
+     * Outlet & subdist di bawah distributor: yang memakai kode sales distributor (subdist) atau kode sales
+     * milik distributor ini (outlet), diurutkan terbaru.
+     */
+    private function downlineOutlets(User $distributor)
+    {
+        $codes = $distributor->distributorSales()->whereNotNull('sales_code')->where('sales_code', '!=', '')->pluck('sales_code')->all();
+        if (filled($distributor->distributor_sales_code)) {
+            $codes[] = $distributor->distributor_sales_code;
+        }
+        if ($codes === []) {
+            return collect();
+        }
+
+        return User::whereIn('role', [User::ROLE_OUTLET, User::ROLE_SUBDIST])
+            ->whereIn('sales_code', array_unique($codes))
+            ->with(['hub:id,name', 'salesPerson:id,name,sales_code'])
+            ->orderByDesc('created_at')
+            ->limit(1000)
+            ->get(['id', 'name', 'email', 'phone', 'role', 'sales_code', 'hub_id', 'created_at']);
     }
 
     /**
