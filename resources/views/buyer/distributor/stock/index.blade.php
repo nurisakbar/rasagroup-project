@@ -38,7 +38,10 @@
                                             </form>
                                         @endif
                                     </div>
-                                    <div>
+                                    <div class="d-flex gap-2">
+                                        <a href="{{ route('distributor.stock.histories', ['warehouse_id' => $warehouse->id]) }}" class="btn btn-sm btn-outline-secondary rounded-pill">
+                                            <i class="fi-rs-time-past mr-5"></i> Riwayat Stok
+                                        </a>
                                         <form action="{{ route('distributor.stock.sync') }}" method="POST" class="d-inline">
                                             @csrf
                                             <input type="hidden" name="warehouse_id" value="{{ $warehouse->id }}">
