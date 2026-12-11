@@ -32,6 +32,11 @@
                 <div class="box-header">
                     <h3 class="box-title">Daftar Stock Produk - {{ $warehouse->name }}</h3>
                     <div class="box-tools">
+                        @if($usesZohoStock)
+                            <span class="label label-success" style="margin-right: 8px;">
+                                <i class="fa fa-database"></i> Zoho
+                            </span>
+                        @endif
                         @if($usesQadStock)
                             <span class="label label-primary" style="margin-right: 8px;">
                                 <i class="fa fa-database"></i> QAD {{ $qadLocationCode }}
@@ -85,6 +90,13 @@
                     </div>
                 </div>
 
+                @if($usesZohoStock)
+                    <div class="box-body" style="padding-bottom: 0;">
+                        <div class="callout callout-success" style="margin-bottom: 10px;">
+                            <p style="margin: 0;">Sumber Stok hub ini adalah <strong>Zoho</strong>. Kolom stok fisik menampilkan stok dan batch dari Zoho Inventory.</p>
+                        </div>
+                    </div>
+                @endif
                 @if($usesQadStock)
                     <div class="box-body" style="padding-bottom: 0;">
                         <div class="callout callout-info" style="margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
@@ -113,11 +125,14 @@
                                 @if($usesQadStock)
                                     <th width="110" class="text-center">Stok Jubelio</th>
                                     <th width="130" class="text-center">Stok QAD</th>
+                                @elseif($usesZohoStock)
+                                    <th width="110" class="text-center">Stok Jubelio</th>
+                                    <th width="130" class="text-center">Stok Zoho</th>
                                 @else
                                     <th width="110" class="text-center">Stok Jubelio</th>
                                 @endif
                                 <th width="130" class="text-center">Terakhir Update</th>
-                                @if(! $usesQadStock)
+                                @if(! $usesQadStock && ! $usesZohoStock)
                                     <th width="120" class="text-center">Action</th>
                                 @endif
                             </tr>
@@ -127,7 +142,8 @@
                                 @php
                                     $qadQty = (int) ($stock->qad_qty ?? 0);
                                     $qadBatches = $stock->qad_batches ?? [];
-                                    $displayQty = $usesQadStock ? $qadQty : (int) $stock->stock;
+                                    $zohoQty = (int) ($stock->zoho_qty ?? 0);
+                                    $displayQty = $usesQadStock ? $qadQty : ($usesZohoStock ? $zohoQty : (int) $stock->stock);
                                     $productImageUrl = $stock->product->image
                                         ? $stock->product->image_url
                                         : ($stock->product->images->first()?->image_url ?: $stock->product->image_url);
@@ -139,6 +155,20 @@
                                     </td>
                                     <td>
                                         <strong>{{ $stock->product->display_name }}</strong>
+                                        @if($usesZohoStock && count($stock->zoho_batch_rows ?? []) > 0)
+                                            <div style="margin-top: 6px; font-size: 11px; color: #555;">
+                                                @foreach($stock->zoho_batch_rows as $zb)
+                                                    <div>
+                                                        <em>Batch: {{ $zb['batch_number'] ?? '-' }}
+                                                        @if(!empty($zb['expiry_date']))
+                                                            - Exp: {{ $zb['expiry_date'] }}
+                                                        @endif
+                                                        </em>
+                                                        - Jml: {{ rtrim(rtrim(number_format((float) ($zb['qty'] ?? 0), 2, ',', '.'), '0'), ',') }}
+                                                    </div>
+                                                @endforeach
+                                            </div>
+                                        @endif
                                         @if($usesQadStock && count($qadBatches) > 0)
                                             <div style="margin-top: 6px; font-size: 11px; color: #555;">
                                                 @foreach($qadBatches as $batch)
@@ -190,10 +220,19 @@
                                             @endif
                                         </td>
                                     @endif
+                                    @if($usesZohoStock)
+                                        <td class="text-center" data-order="{{ $zohoQty }}">
+                                            @if($zohoQty > 0)
+                                                <span class="badge bg-purple" style="font-size: 13px;">{{ number_format($zohoQty) }}</span>
+                                            @else
+                                                <span class="text-muted">0</span>
+                                            @endif
+                                        </td>
+                                    @endif
                                     <td class="text-center" data-order="{{ $stock->updated_at ? $stock->updated_at->timestamp : 0 }}">
                                         {{ $stock->updated_at ? $stock->updated_at->format('d/m/Y H:i') : '-' }}
                                     </td>
-                                    @if(! $usesQadStock)
+                                    @if(! $usesQadStock && ! $usesZohoStock)
                                     <td class="text-center">
                                         <button type="button" class="btn btn-primary btn-xs" data-toggle="modal" data-target="#updateStockModal{{ $stock->id }}">
                                             <i class="fa fa-edit"></i> Update
@@ -209,7 +248,7 @@
         </div>
     </div>
 
-    @if(! $usesQadStock)
+    @if(! $usesQadStock && ! $usesZohoStock)
         @foreach($stocks as $stock)
             @php
                 $productImageUrl = $stock->product->image
@@ -315,8 +354,8 @@ $(document).ready(function() {
         pageLength: 25,
         lengthMenu: [[10, 25, 50, 100, -1], [10, 25, 50, 100, "Semua"]],
         columnDefs: [
-            { orderable: false, targets: [0, 1{{ !$usesQadStock ? ', 8' : '' }}] },
-            { searchable: false, targets: [0, 1{{ !$usesQadStock ? ', 8' : '' }}] }
+            { orderable: false, targets: [0, 1{{ (!$usesQadStock && !$usesZohoStock) ? ', 8' : '' }}] },
+            { searchable: false, targets: [0, 1{{ (!$usesQadStock && !$usesZohoStock) ? ', 8' : '' }}] }
         ],
         order: [[2, 'asc']],
         language: {

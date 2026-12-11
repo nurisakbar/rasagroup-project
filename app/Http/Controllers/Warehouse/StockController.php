@@ -29,7 +29,9 @@ class StockController extends Controller
     {
         $user = auth()->user();
         $warehouse = $user->warehouse;
-        $qadLocationCode = WmsService::locationCode($warehouse);
+        // Hanya satu sumber stok fisik yang ditampilkan, sesuai Sumber Stok hub: Zoho atau QAD.
+        $usesZohoStock = $warehouse->stock_source === 'zoho';
+        $qadLocationCode = $usesZohoStock ? null : WmsService::locationCode($warehouse);
         $usesQadStock = filled($qadLocationCode);
 
         // Tarik data realtime dari Jubelio dan QAD saat halaman diakses (dengan cooldown 60 detik)
@@ -73,6 +75,15 @@ class StockController extends Controller
             return $stock;
         });
 
+        if ($usesZohoStock) {
+            $stocks->transform(function (WarehouseStock $stock) {
+                $stock->setAttribute('zoho_qty', max(0, (int) floor((float) $stock->zoho_stock)));
+                $stock->setAttribute('zoho_batch_rows', is_array($stock->zoho_batches) ? $stock->zoho_batches : []);
+
+                return $stock;
+            });
+        }
+
         $lastSyncAt = $usesQadStock
             ? QadInventory::query()->where('qad_location_code', $qadLocationCode)->max('last_sync_at')
             : null;
@@ -81,6 +92,7 @@ class StockController extends Controller
             'warehouse',
             'stocks',
             'usesQadStock',
+            'usesZohoStock',
             'qadLocationCode',
             'lastSyncAt'
         ));
