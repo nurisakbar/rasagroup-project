@@ -51,6 +51,7 @@ class DistributorForecastController extends Controller
             'totals' => $totals,
             'salesName' => DistributorForecastService::salesName($distributor),
             'service' => $this->service,
+            'wmsCurls' => $this->wmsCurls($forecast),
         ]);
     }
 
@@ -123,6 +124,25 @@ class DistributorForecastController extends Controller
 
         return $this->toIndex($year)
             ->with('success', $changed > 0 ? "Forecast disimpan ({$changed} angka berubah)." . $this->lockedNote($ignored) : 'Tidak ada perubahan.');
+    }
+
+    /** Perintah curl yang setara dengan pengiriman ke WMS (API key diganti placeholder). */
+    private function wmsCurls(DistributorForecast $forecast): array
+    {
+        $shipTo = trim((string) ($forecast->distributor?->qad_customer_code ?? ''));
+        if ($shipTo === '') {
+            return [];
+        }
+
+        $url = rtrim((string) config('services.wms.api_url'), '/') . '/forecasts/commercial';
+        $forecast->loadMissing(['distributor', 'lines.product']);
+
+        return collect(\App\Jobs\SendForecastToWmsJob::payloadsFor($forecast, $shipTo))
+            ->map(fn ($payload) => "curl -X POST '{$url}' \\\n"
+                . "  -H 'x-api-key: <WMS_EXTERNAL_API_KEY>' \\\n"
+                . "  -H 'Content-Type: application/json' \\\n"
+                . "  -d '" . json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "'")
+            ->all();
     }
 
     /** Kirim ulang forecast tahun ini ke WMS (mis. setelah gagal karena cycle/ship-to). */
