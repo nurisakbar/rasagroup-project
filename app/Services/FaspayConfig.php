@@ -146,6 +146,7 @@ class FaspayConfig
             '885655',     // Sinarmas MCR (6 digits)
 
             // Production RDI
+            '19005023',   // BCA RDI (8 digits)
             '12601021',   // BSI RDI (8 digits)
             '78218052',   // Maybank RDI (8 digits)
             '88558010',   // Mandiri RDI (8 digits)
