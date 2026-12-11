@@ -126,7 +126,7 @@ class DistributorForecastController extends Controller
             ->with('success', $changed > 0 ? "Forecast disimpan ({$changed} angka berubah)." . $this->lockedNote($ignored) : 'Tidak ada perubahan.');
     }
 
-    /** Perintah curl yang setara dengan pengiriman ke WMS (API key diganti placeholder). */
+    /** Perintah curl yang setara dengan pengiriman ke WMS (sementara memuat API key asli untuk uji). */
     private function wmsCurls(DistributorForecast $forecast): array
     {
         $shipTo = trim((string) ($forecast->distributor?->qad_customer_code ?? ''));
@@ -138,8 +138,8 @@ class DistributorForecastController extends Controller
         $forecast->loadMissing(['distributor', 'lines.product']);
 
         return collect(\App\Jobs\SendForecastToWmsJob::payloadsFor($forecast, $shipTo))
-            ->map(fn ($payload) => "curl -X POST '{$url}' \\\n"
-                . "  -H 'x-api-key: <WMS_EXTERNAL_API_KEY>' \\\n"
+            ->map(fn ($payload) => "# {$payload['cycle_code']}\n" . "curl -X POST '{$url}' \\\n"
+                . "  -H 'x-api-key: " . config('services.wms.api_key') . "' \\\n"
                 . "  -H 'Content-Type: application/json' \\\n"
                 . "  -d '" . json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "'")
             ->all();
