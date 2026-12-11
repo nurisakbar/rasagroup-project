@@ -51,6 +51,9 @@ class BonusRuleController extends Controller
     public function store(Request $request)
     {
         $data = $this->validated($request);
+        if ($request->hasFile('image')) {
+            $data['rule']['image'] = $request->file('image')->store('bonus-rules', 'public');
+        }
         DB::transaction(function () use ($data) {
             $rule = BonusRule::create($data['rule']);
             $rule->buyProducts()->sync($data['buy']);
@@ -70,6 +73,13 @@ class BonusRuleController extends Controller
     public function update(Request $request, BonusRule $bonusRule)
     {
         $data = $this->validated($request);
+        if ($request->hasFile('image')) {
+            $bonusRule->deleteStoredImageFile();
+            $data['rule']['image'] = $request->file('image')->store('bonus-rules', 'public');
+        } elseif ($request->boolean('remove_image')) {
+            $bonusRule->deleteStoredImageFile();
+            $data['rule']['image'] = null;
+        }
         DB::transaction(function () use ($data, $bonusRule) {
             $bonusRule->update($data['rule']);
             $bonusRule->buyProducts()->sync($data['buy']);
@@ -114,11 +124,14 @@ class BonusRuleController extends Controller
             'starts_at' => 'nullable|date',
             'ends_at' => 'nullable|date|after_or_equal:starts_at',
             'notes' => 'nullable|string|max:1000',
+            'image' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048|dimensions:min_width=1200,min_height=675,ratio=16/9',
             'buy_products' => 'required|array|min:1',
             'buy_products.*' => 'exists:products,id',
             'gift_products' => 'required|array|min:1',
             'gift_products.*' => 'exists:products,id',
         ], [
+            'image.dimensions' => 'Gambar harus rasio 16:9 dengan ukuran minimal 1200 x 675 px (disarankan 1200 x 675 px).',
+            'image.max' => 'Ukuran file gambar maksimal 2 MB.',
             'name.required' => 'Nama aturan wajib diisi.',
             'buy_qty.required' => 'Jumlah syarat beli wajib diisi.',
             'gift_qty.required' => 'Jumlah hadiah wajib diisi.',

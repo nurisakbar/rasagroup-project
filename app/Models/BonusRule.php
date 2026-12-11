@@ -4,7 +4,9 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
+use App\Support\PublicMediaUrl;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Support\Facades\Storage;
 
 class BonusRule extends Model
 {
@@ -19,7 +21,7 @@ class BonusRule extends Model
 
     protected $fillable = [
         'name', 'type', 'buy_qty', 'gift_qty', 'unit', 'is_multiple', 'max_gift_qty',
-        'customer_types', 'starts_at', 'ends_at', 'is_active', 'notes',
+        'customer_types', 'starts_at', 'ends_at', 'is_active', 'notes', 'image',
     ];
 
     protected $casts = [
@@ -38,6 +40,21 @@ class BonusRule extends Model
     public function giftProducts(): BelongsToMany
     {
         return $this->belongsToMany(Product::class, 'bonus_rule_gift_products');
+    }
+
+    /** URL gambar info promo (upload di storage/public atau URL absolut). */
+    public function getImageUrlAttribute(): ?string
+    {
+        return PublicMediaUrl::resolve($this->image);
+    }
+
+    /** Hapus file hanya untuk gambar yang disimpan di storage/public. */
+    public function deleteStoredImageFile(): void
+    {
+        $path = PublicMediaUrl::storagePathForDelete($this->image);
+        if ($path) {
+            Storage::disk('public')->delete($path);
+        }
     }
 
     public function scopeRunning($query)
