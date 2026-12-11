@@ -1,11 +1,11 @@
 @extends($layout ?? 'layouts.admin')
 
-@section('title', 'Outlet dan Reseller')
-@section('page-title', 'Outlet dan Reseller')
+@section('title', 'Outlet dan Subdist')
+@section('page-title', 'Outlet dan Subdist')
 @section('page-description', 'Outlet, reseller, dan ecom')
 
 @section('breadcrumb')
-    <li class="active">Outlet dan Reseller</li>
+    <li class="active">Outlet dan Subdist</li>
 @endsection
 
 @push('styles')

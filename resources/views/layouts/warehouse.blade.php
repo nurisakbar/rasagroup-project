@@ -119,7 +119,7 @@
         @if(auth()->check() && auth()->user()->sub_role === 'admin')
         <li class="{{ request()->routeIs('warehouse.outlets.*') ? 'active' : '' }}">
           <a href="{{ route('warehouse.outlets.index') }}">
-            <i class="fa fa-building-o"></i> <span>OUTLET DAN RESELLER</span>
+            <i class="fa fa-building-o"></i> <span>OUTLET DAN SUBDIST</span>
           </a>
         </li>
         @endif
