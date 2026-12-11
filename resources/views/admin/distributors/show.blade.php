@@ -120,6 +120,7 @@
                     <li class="{{ $activeTab == 'orders' ? 'active' : '' }}"><a href="{{ route('admin.distributors.show', ['distributor' => $distributor->id, 'tab' => 'orders']) }}"><i class="fa fa-shopping-cart"></i> Riwayat Order</a></li>
                     <li class="{{ $activeTab == 'addresses' ? 'active' : '' }}"><a href="{{ route('admin.distributors.show', ['distributor' => $distributor->id, 'tab' => 'addresses']) }}"><i class="fa fa-map-marker"></i> Alamat Pengiriman</a></li>
                     <li class="{{ $activeTab == 'dokumen' ? 'active' : '' }}"><a href="{{ route('admin.distributors.show', ['distributor' => $distributor->id, 'tab' => 'dokumen']) }}"><i class="fa fa-file-text"></i> Dokumen</a></li>
+                    <li class="{{ $activeTab == 'outlets' ? 'active' : '' }}"><a href="{{ route('admin.distributors.show', ['distributor' => $distributor->id, 'tab' => 'outlets']) }}"><i class="fa fa-building-o"></i> Outlet dan Subdist <span class="badge">{{ $downline->count() }}</span></a></li>
                     <li class="{{ $activeTab == 'staff' ? 'active' : '' }}"><a href="{{ route('admin.distributors.show', ['distributor' => $distributor->id, 'tab' => 'staff']) }}"><i class="fa fa-users"></i> Kelola Staff</a></li>
                     <li class="{{ $activeTab == 'target_belanja' ? 'active' : '' }}"><a href="{{ route('admin.distributors.show', ['distributor' => $distributor->id, 'tab' => 'target_belanja']) }}"><i class="fa fa-bullseye"></i> Target Belanja</a></li>
                     <li class="{{ $activeTab == 'diskon_kategori' ? 'active' : '' }}"><a href="{{ route('admin.distributors.show', ['distributor' => $distributor->id, 'tab' => 'diskon_kategori']) }}"><i class="fa fa-percent"></i> Diskon Kategori</a></li>
@@ -441,6 +442,45 @@
                                 </thead>
                                 <tbody></tbody>
                             </table>
+                        </div>
+                    </div>
+
+                    <!-- Tab: Outlet dan Subdist -->
+                    <div class="tab-pane {{ $activeTab == 'outlets' ? 'active' : '' }}" id="tab_outlets">
+                        <div class="box-body" style="padding: 0;">
+                            <p class="text-muted">Outlet dan subdist yang terdaftar melalui distributor ini (memakai kode sales distributor atau sales miliknya).</p>
+                            @if($downline->isEmpty())
+                                <div class="callout callout-info">Belum ada outlet atau subdist di bawah distributor ini.</div>
+                            @else
+                                <table id="downline-table" class="table table-bordered table-striped table-hover" style="width: 100%;">
+                                    <thead>
+                                        <tr>
+                                            <th>Nama</th>
+                                            <th>Tipe</th>
+                                            <th>Email</th>
+                                            <th>Telepon</th>
+                                            <th>Sales / Distributor Perekrut</th>
+                                            <th>Hub</th>
+                                            <th>Tgl Daftar</th>
+                                            <th></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach($downline as $row)
+                                            <tr>
+                                                <td>{{ $row->name }}</td>
+                                                <td><span class="label {{ $row->role === 'subdist' ? 'label-info' : 'label-primary' }}">{{ strtoupper($row->role) }}</span></td>
+                                                <td>{{ $row->email }}</td>
+                                                <td>{{ $row->phone ?: '-' }}</td>
+                                                <td>{{ $row->salesPerson?->name ?? $distributor->name }} <small class="text-muted">({{ $row->sales_code }})</small></td>
+                                                <td>{{ $row->hub?->name ?? '-' }}</td>
+                                                <td data-order="{{ $row->created_at?->timestamp }}">{{ $row->created_at?->timezone('Asia/Jakarta')->format('d M Y') }}</td>
+                                                <td><a href="{{ route('admin.outlets.edit', $row) }}" class="btn btn-default btn-xs">Detail</a></td>
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            @endif
                         </div>
                     </div>
 
@@ -878,6 +918,17 @@
 <link rel="stylesheet" href="https://cdn.datatables.net/1.13.7/css/dataTables.bootstrap.min.css">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-datepicker/1.9.0/css/bootstrap-datepicker.min.css">
 <style>
+    /* Tab di sisi kiri, konten di kanan */
+    @media (min-width: 992px) {
+        .nav-tabs-custom { display: flex; align-items: stretch; }
+        .nav-tabs-custom > .nav-tabs { flex: 0 0 230px; width: 230px; display: block; border-bottom: 0; border-right: 1px solid #f4f4f4; margin: 0; }
+        .nav-tabs-custom > .nav-tabs > li { float: none; margin: 0; border-top: 0; border-left: 3px solid transparent; }
+        .nav-tabs-custom > .nav-tabs > li > a { margin: 0; border-radius: 0; border: 0; padding: 12px 15px; color: #444; }
+        .nav-tabs-custom > .nav-tabs > li.active { border-left-color: #6A1B1B; background: #fff; }
+        .nav-tabs-custom > .nav-tabs > li.active > a { background: #f7f2ee; color: #6A1B1B; font-weight: 600; border: 0; }
+        .nav-tabs-custom > .nav-tabs > li.pull-right { float: none !important; margin-top: 10px; border-top: 1px dashed #ddd; }
+        .nav-tabs-custom > .tab-content { flex: 1 1 auto; min-width: 0; }
+    }
     .dataTables_filter { display: none; }
     .box-profile { margin-bottom: 20px; }
     .description-block { padding: 10px 0; }
@@ -920,6 +971,9 @@ $(document).ready(function() {
     
     @if($distributor->warehouse)
     // Stock DataTable
+    if ($('#downline-table').length) {
+        $('#downline-table').DataTable({ pageLength: 25, order: [[6, 'desc']], columnDefs: [{ orderable: false, targets: [7] }] });
+    }
     $('#stock-table').DataTable({
         processing: true,
         serverSide: true,
