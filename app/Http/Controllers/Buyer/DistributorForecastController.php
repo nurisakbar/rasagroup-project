@@ -125,6 +125,17 @@ class DistributorForecastController extends Controller
             ->with('success', $changed > 0 ? "Forecast disimpan ({$changed} angka berubah)." . $this->lockedNote($ignored) : 'Tidak ada perubahan.');
     }
 
+    /** Kirim ulang forecast tahun ini ke WMS (mis. setelah gagal karena cycle/ship-to). */
+    public function resendToWms(Request $request): RedirectResponse
+    {
+        $year = $this->year($request);
+        $forecast = $this->service->forecastFor($this->distributor(), $year);
+
+        \App\Jobs\SendForecastToWmsJob::dispatch((string) $forecast->id);
+
+        return $this->toIndex($year)->with('success', "Forecast {$year} dijadwalkan dikirim ke WMS. Muat ulang halaman beberapa saat lagi untuk melihat statusnya.");
+    }
+
     public function destroy(Request $request, DistributorForecastLine $line): RedirectResponse
     {
         $distributor = $this->distributor();

@@ -1410,10 +1410,15 @@
                                     @else
                                         <span class="text-muted" id="wms-so-empty">Belum dikirim ke WMS</span>
                                     @endif
+                                    @if(! $order->shouldSyncToWms())
+                                        <div class="text-muted" style="margin-top: 4px;"><small>Order ini tidak dikirim ke WMS (gudang ecommerce / Sumber Stok Zoho).</small></div>
+                                    @endif
                                     <div style="margin-top: 8px;">
+                                        @if($order->shouldSyncToWms())
                                         <button type="button" class="btn btn-xs btn-success" id="btn-send-wms">
                                             <i class="fa fa-paper-plane"></i> Kirim ke WMS
                                         </button>
+                                        @endif
                                         @if($order->wms_so_status)
                                             <form action="{{ route('warehouse.orders.check-wms', $order) }}" method="POST" style="display:inline;" onsubmit="this.querySelector('button').disabled=true; this.querySelector('button').innerHTML='<i class=&quot;fa fa-spinner fa-spin&quot;></i> Memeriksa...';">
                                                 @csrf
@@ -1522,9 +1527,15 @@
                                             <i class="fa fa-check"></i> {{ $isZohoComplete ? 'Berhasil Terkirim ke Zoho' : 'Tersinkron Sebagian' }}
                                         </span>
                                         <div style="margin-top: 6px; font-size: 12px; line-height: 1.6;">
-                                            <div>Sales Order ID: <strong>{{ $order->zoho_salesorder_id ?: '-' }}</strong></div>
-                                            <div>Invoice ID: <strong>{{ $order->zoho_invoice_id ?: '-' }}</strong></div>
-                                            <div>Payment ID: <strong>{{ $order->zoho_payment_id ?: '-' }}</strong></div>
+                                            <div>Sales Order: <strong>{{ $order->zoho_salesorder_number ?: ($order->zoho_salesorder_id ? 'terkirim (nomor belum tersedia)' : '-') }}</strong></div>
+                                            <div>Invoice: <strong>{{ $order->zoho_invoice_number ?: ($order->zoho_invoice_id ? 'terkirim (nomor belum tersedia)' : '-') }}</strong></div>
+                                            <div>Payment: <strong>{{ $order->zoho_payment_number ?: ($order->zoho_payment_id ? 'terkirim (nomor belum tersedia)' : '-') }}</strong></div>
+                                            @if($order->zoho_package_id)
+                                                <div>Package: <strong>{{ $order->zoho_package_number ?: 'terkirim (nomor belum tersedia)' }}</strong></div>
+                                            @endif
+                                            @if($order->zoho_shipment_id)
+                                                <div>Shipment: <strong>{{ $order->zoho_shipment_number ?: 'terkirim (nomor belum tersedia)' }}</strong></div>
+                                            @endif
                                         </div>
                                     @else
                                         <span class="label label-warning"><i class="fa fa-clock-o"></i> Belum Terkirim ke Zoho</span>

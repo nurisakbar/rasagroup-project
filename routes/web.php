@@ -195,6 +195,7 @@ Route::prefix('buyer')->name('buyer.')->middleware(['auth', 'wa.verified', \App\
     Route::post('/forecast/lines', [App\Http\Controllers\Buyer\DistributorForecastController::class, 'store'])->name('forecast.store');
     Route::put('/forecast', [App\Http\Controllers\Buyer\DistributorForecastController::class, 'update'])->name('forecast.update');
     Route::delete('/forecast/lines/{line}', [App\Http\Controllers\Buyer\DistributorForecastController::class, 'destroy'])->name('forecast.destroy');
+    Route::post('/forecast/kirim-wms', [App\Http\Controllers\Buyer\DistributorForecastController::class, 'resendToWms'])->name('forecast.resend');
     Route::get('/forecast/export', [App\Http\Controllers\Buyer\DistributorForecastController::class, 'export'])->name('forecast.export');
     Route::post('/forecast/import', [App\Http\Controllers\Buyer\DistributorForecastController::class, 'import'])->name('forecast.import');
 });
@@ -305,6 +306,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/warehouses/{warehouse}/sync-products', [App\Http\Controllers\Admin\WarehouseController::class, 'syncProducts'])->name('warehouses.sync-products');
         Route::post('/warehouses/{warehouse}/sync-stock-qid', [App\Http\Controllers\Admin\WarehouseController::class, 'syncStockQid'])->name('warehouses.sync-stock-qid');
         Route::post('/warehouses/{warehouse}/sync-stock-zoho', [App\Http\Controllers\Admin\WarehouseController::class, 'syncStockZoho'])->name('warehouses.sync-stock-zoho');
+        Route::get('/warehouses/{warehouse}/sync-stock-zoho/progress', [App\Http\Controllers\Admin\WarehouseController::class, 'syncStockZohoProgress'])->name('warehouses.sync-stock-zoho-progress');
         Route::post('/warehouses/{warehouse}/sync-stock-wms', [App\Http\Controllers\Admin\WarehouseController::class, 'syncStockWms'])->name('warehouses.sync-stock-wms');
         Route::put('/warehouses/{warehouse}/stock/{stock}', [App\Http\Controllers\Admin\WarehouseController::class, 'updateStock'])->name('warehouses.update-stock');
         Route::delete('/warehouses/{warehouse}/stock/{stock}', [App\Http\Controllers\Admin\WarehouseController::class, 'removeStock'])->name('warehouses.remove-stock');

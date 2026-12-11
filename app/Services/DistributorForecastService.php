@@ -49,7 +49,7 @@ class DistributorForecastService
      */
     public function saveLine(DistributorForecast $forecast, Product $product, array $quantities, ?string $actorId, string $source): array
     {
-        return DB::transaction(function () use ($forecast, $product, $quantities, $actorId, $source) {
+        $result = DB::transaction(function () use ($forecast, $product, $quantities, $actorId, $source) {
             $line = DistributorForecastLine::firstOrNew([
                 'forecast_id' => $forecast->id,
                 'product_id' => $product->id,
@@ -97,6 +97,11 @@ class DistributorForecastService
 
             return ['line' => $line, 'changed' => $changed, 'ignored_locked' => $ignored];
         });
+        if ($result['changed'] > 0 || $result['line']->wasRecentlyCreated) {
+            \App\Jobs\SendForecastToWmsJob::dispatch((string) $forecast->id)->delay(now()->addSeconds(20));
+        }
+
+        return $result;
     }
 
     /** Baris boleh dihapus bila bulan terkunci tidak berisi angka (riwayat yang sudah berjalan tetap tersimpan). */
@@ -135,6 +140,8 @@ class DistributorForecastService
             }
             $line->delete();
         });
+
+        \App\Jobs\SendForecastToWmsJob::dispatch((string) $line->forecast_id)->delay(now()->addSeconds(20));
     }
 
     /**

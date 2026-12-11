@@ -29,13 +29,13 @@ class ZohoBatchesForProductsTest extends TestCase
         $far = now()->addMonths(12)->toDateString();
         Http::fake(['*/items/batches*' => Http::response(['batches' => [
             ['batch_number' => 'DEKAT', 'expiry_date' => $soon, 'associated_locations' => [['location_id' => 'L1', 'balance_quantity' => 4]]],
-            ['batch_number' => 'JAUH', 'expiry_date' => $far, 'associated_locations' => [['location_id' => 'L1', 'balance_quantity' => 6]]],
+            ['batch_id' => 'B-JAUH', 'batch_number' => 'JAUH', 'expiry_date' => $far, 'associated_locations' => [['location_id' => 'L1', 'balance_quantity' => 6]]],
         ]])]);
 
         $p = new Product(['code' => 'abc-1', 'zoho_item_id' => 'Z1']);
 
         $out = (new ZohoService())->batchesForProducts('L1', [$p], 6);
 
-        $this->assertSame([['lot_serial' => 'JAUH', 'qty' => 6.0, 'expired' => $far]], $out['ABC-1']);
+        $this->assertSame([['lot_serial' => 'JAUH', 'qty' => 6.0, 'expired' => $far, 'batch_id' => 'B-JAUH']], $out['ABC-1']);
     }
 }

@@ -1377,7 +1377,8 @@ class CheckoutController extends Controller
                             'lot_serial' => $batch['lot_serial'],
                             'qty' => $take,
                             'expired' => $batch['expired'],
-                            'item_code' => $batch['_item_code'] ?? null
+                            'item_code' => $batch['_item_code'] ?? null,
+                            'zoho_batch_id' => $batch['batch_id'] ?? null,
                         ];
                         $batch['qty'] -= $take;
                         $qtyNeeded -= $take;

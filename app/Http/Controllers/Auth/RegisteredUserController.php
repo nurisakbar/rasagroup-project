@@ -87,6 +87,7 @@ class RegisteredUserController extends Controller
     {
         $search = $request->q;
         $query = User::where('role', 'sales')
+            ->where('is_active', true)
             ->whereNotNull('sales_code')
             ->where('sales_code', '!=', '');
             

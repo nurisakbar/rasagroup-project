@@ -394,7 +394,7 @@
                                                         <li>Buka aplikasi Mobile Banking (BCA mobile, Livin' Mandiri, BRImo, BNI Mobile, dll.) atau E-Wallet (GoPay, OVO, Dana, ShopeePay, LinkAja).</li>
                                                         <li>Pilih menu <strong>Bayar</strong> atau <strong>Scan QR</strong>.</li>
                                                         <li>Arahkan kamera smartphone ke kode QR di atas, atau unggah dari galeri foto Anda.</li>
-                                                        <li>Pastikan nama merchant tertera <strong>Rasa Group - MCR</strong> dan nominal pembayaran <strong>Rp {{ number_format($order->total_amount, 0, ',', '.') }}</strong>.</li>
+                                                        <li>Pastikan nama merchant tertera <strong>{{ \App\Services\FaspayConfig::merchantDisplayName($order->company) }}</strong> dan nominal pembayaran <strong>Rp {{ number_format($order->total_amount, 0, ',', '.') }}</strong>.</li>
                                                         <li>Konfirmasi dan masukkan PIN Anda. Sistem akan memverifikasi status pembayaran secara otomatis.</li>
                                                     </ol>
                                                 </div>

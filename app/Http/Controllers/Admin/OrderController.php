@@ -1044,7 +1044,7 @@ class OrderController extends Controller
             if ($order->jubelio_salesorder_id) {
                 $msg = 'Sales order berhasil dikirim ke Jubelio (No. SO: ' . ($order->jubelio_salesorder_no ?: ('ID ' . $order->jubelio_salesorder_id)) . ')';
                 if ($order->zoho_salesorder_id) {
-                    $msg .= ' dan langsung dikirim ke Zoho (SO ID: ' . $order->zoho_salesorder_id . ')';
+                    $msg .= ' dan langsung dikirim ke Zoho (SO: ' . ($order->zoho_salesorder_number ?: $order->zoho_salesorder_id) . ')';
                 }
                 $msg .= '.';
 
@@ -1075,13 +1075,13 @@ class OrderController extends Controller
             $msg = 'Pesanan ' . $order->order_number . ' berhasil dikirim ke Zoho Books.';
             $details = [];
             if ($order->zoho_salesorder_id) {
-                $details[] = 'SO: ' . $order->zoho_salesorder_id;
+                $details[] = 'SO: ' . ($order->zoho_salesorder_number ?: $order->zoho_salesorder_id);
             }
             if ($order->zoho_invoice_id) {
-                $details[] = 'Inv: ' . $order->zoho_invoice_id;
+                $details[] = 'Inv: ' . ($order->zoho_invoice_number ?: $order->zoho_invoice_id);
             }
             if ($order->zoho_payment_id) {
-                $details[] = 'Payment: ' . $order->zoho_payment_id;
+                $details[] = 'Payment: ' . ($order->zoho_payment_number ?: $order->zoho_payment_id);
             }
             if (!empty($details)) {
                 $msg .= ' (' . implode(', ', $details) . ')';
@@ -1100,6 +1100,13 @@ class OrderController extends Controller
 
     public function syncWms(Order $order)
     {
+        if (! $order->shouldSyncToWms()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Order ini tidak dikirim ke WMS (gudang ecommerce, Sumber Stok Zoho, atau dipenuhi distributor).',
+            ], 422);
+        }
+
         if (empty(config('services.wms.api_url')) || empty(config('services.wms.api_key'))) {
             return response()->json([
                 'success' => false,
