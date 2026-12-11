@@ -4,7 +4,7 @@
     <div class="form-group @error('hub_id') has-error @enderror">
         <label for="hub_id">Hub</label>
         <select class="form-control" id="hub_id" name="hub_id">
-            <option value="">- Otomatis dari hub sales -</option>
+            <option value="">{{ isset($user) && $user->exists ? '- Tidak diubah -' : '- Otomatis dari hub sales -' }}</option>
             @foreach($hubOptions ?? [] as $hubOption)
                 <option value="{{ $hubOption->id }}" {{ (string) $currentHubId === (string) $hubOption->id ? 'selected' : '' }}>{{ $hubOption->name }}</option>
             @endforeach

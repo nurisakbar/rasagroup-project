@@ -4,7 +4,7 @@
 @section('page-title', 'Edit Outlet')
 
 @section('breadcrumb')
-    <li><a href="{{ route(($routePrefix ?? 'admin.outlets') . '.index') }}">Outlet dan Reseller</a></li>
+    <li><a href="{{ route(($routePrefix ?? 'admin.outlets') . '.index') }}">Outlet dan Subdist</a></li>
     <li class="active">Edit</li>
 @endsection
 
@@ -37,10 +37,14 @@
                         <input type="text" class="form-control" value="{{ $user->phone ?: '-' }}" readonly>
                     </div>
 
-                    <div class="form-group">
-                        <label>Hub</label>
-                        <input type="text" class="form-control" value="{{ $user->hub?->name ?? '-' }}" readonly>
-                    </div>
+                    @if($canChooseHub ?? false)
+                        @include('admin.outlets.partials.hub-field')
+                    @else
+                        <div class="form-group">
+                            <label>Hub</label>
+                            <input type="text" class="form-control" value="{{ $user->hub?->name ?? '-' }}" readonly>
+                        </div>
+                    @endif
 
                     <div class="form-group">
                         <label>Sales / Distributor Perekrut</label>

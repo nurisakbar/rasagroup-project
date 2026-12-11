@@ -4,7 +4,7 @@
 @section('page-title', 'Tambah Outlet')
 
 @section('breadcrumb')
-    <li><a href="{{ route(($routePrefix ?? 'admin.outlets') . '.index') }}">Outlet dan Reseller</a></li>
+    <li><a href="{{ route(($routePrefix ?? 'admin.outlets') . '.index') }}">Outlet dan Subdist</a></li>
     <li class="active">Tambah</li>
 @endsection
 

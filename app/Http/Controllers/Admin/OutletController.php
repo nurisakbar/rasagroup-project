@@ -283,12 +283,18 @@ class OutletController extends Controller
             abort(403);
         }
 
-        // Form edit hanya mengubah level reseller; data lain (nama, email, telepon, sales, hub, kode QAD) read-only.
+        // Form edit mengubah level reseller dan (admin pusat) hub; data lain (nama, email, telepon, sales, kode QAD) read-only.
         $request->validate([
             'is_reseller' => ['nullable', 'boolean'],
+            'hub_id' => $this->hubRules($outlet),
         ]);
 
         $data = [];
+
+        // Hub dikosongkan = tidak diubah (hub tetap seperti yang tercatat).
+        if ($request->filled('hub_id') && (string) $request->hub_id !== (string) $outlet->hub_id) {
+            $data['hub_id'] = (string) $request->hub_id;
+        }
 
         // Level reseller bisa diberikan ke user biasa maupun outlet.
         $fromLevel = $outlet->customerLevel();

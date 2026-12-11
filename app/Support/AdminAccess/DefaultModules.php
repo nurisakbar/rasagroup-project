@@ -36,7 +36,7 @@ class DefaultModules
             'point_withdrawals' => $m('PENARIKAN POIN', null, 'fa-money', 'admin.point-withdrawals.index', ['admin.point-withdrawals.*'], 100, true, ['finance']),
             'payment_fees' => $m('BIAYA LAYANAN', null, 'fa-credit-card', 'admin.payment-fees.index', ['admin.payment-fees.*'], 110, true, ['finance']),
             'users' => $m('DATA PENGGUNA', null, 'fa-users', 'admin.users.index', ['admin.users.*'], 120, true, ['customer_service']),
-            'outlets' => $m('OUTLET DAN RESELLER', null, 'fa-building-o', 'admin.outlets.index', ['admin.outlets.*'], 130, true, ['customer_service']),
+            'outlets' => $m('OUTLET DAN SUBDIST', null, 'fa-building-o', 'admin.outlets.index', ['admin.outlets.*'], 130, true, ['customer_service']),
             'sales' => $m('DATA SALES', null, 'fa-briefcase', 'admin.sales.index', ['admin.sales.*'], 140, true, ['ecommerce', 'sales_admin']),
             'products' => $m('PRODUK', 'MASTER DATA', 'fa-shopping-bag', 'admin.products.index', ['admin.products.*'], 150, true, ['brand_marketing']),
             'brands' => $m('BRAND', 'MASTER DATA', 'fa-bookmark', 'admin.brands.index', ['admin.brands.*'], 160, true, ['brand_marketing']),

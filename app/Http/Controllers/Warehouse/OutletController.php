@@ -10,7 +10,7 @@ use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Validation\Rule;
 
 /**
- * Menu Outlet dan Reseller di panel Admin Hub: hanya outlet & reseller yang tercatat di hub ini,
+ * Menu Outlet dan Subdist di panel Admin Hub: hanya outlet & reseller yang tercatat di hub ini,
  * tanpa tab ECOM dan tanpa hapus user. Outlet baru otomatis tercatat di hub ini.
  */
 class OutletController extends AdminOutletController implements HasMiddleware
