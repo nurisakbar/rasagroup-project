@@ -39,6 +39,13 @@ class DistributorForecastController extends Controller
         $addedProductIds = $lines->pluck('product_id')->all();
         $products = Product::where('status', 'active')->whereNotNull('code')
             ->whereNotIn('id', $addedProductIds)->orderBy('code')->get(['id', 'code', 'name']);
+        // Riwayat perubahan angka forecast tahun ini (terbaru lebih dulu).
+        $revisionRows = \App\Models\DistributorForecastRevision::where('forecast_id', $forecast->id)
+            ->orderByDesc('created_at')->orderByDesc('id')->limit(300)->get();
+        $revisionProducts = Product::withoutGlobalScopes()->whereIn('id', $revisionRows->pluck('product_id')->unique())->get(['id', 'code', 'name'])->keyBy('id');
+        $revisionUsers = User::whereIn('id', $revisionRows->pluck('changed_by')->filter()->unique())->pluck('name', 'id');
+        $revisionTotal = \App\Models\DistributorForecastRevision::where('forecast_id', $forecast->id)->count();
+
         $totals = collect(range(1, 12))->mapWithKeys(fn ($m) => [$m => $lines->sum(fn ($line) => $line->qty($m))]);
 
         return view('buyer.forecast.index', [

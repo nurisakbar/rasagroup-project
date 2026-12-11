@@ -163,6 +163,44 @@
                         @endif
                     </div>
 
+                    {{-- Riwayat perubahan angka forecast --}}
+                    <details class="fc-card fc-history">
+                        <summary><i class="fi-rs-time-past"></i> Riwayat Perubahan <small>({{ $fmt($revisionTotal) }} perubahan tercatat untuk {{ $year }})</small></summary>
+                        @if($revisionRows->isEmpty())
+                            <p class="fc-help mt-15 mb-0">Belum ada perubahan angka yang tercatat.</p>
+                        @else
+                            <div class="table-responsive mt-15">
+                                <table class="table table-sm fc-history-table">
+                                    <thead>
+                                        <tr><th>Waktu</th><th>Produk</th><th>Bulan</th><th class="text-end">Sebelum</th><th class="text-end">Sesudah</th><th class="text-end">Selisih</th><th>Oleh</th><th>Via</th></tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach($revisionRows as $rev)
+                                            @php
+                                                $delta = (int) $rev->new_qty - (int) ($rev->old_qty ?? 0);
+                                                $prod = $revisionProducts[$rev->product_id] ?? null;
+                                                $viaLabel = ['web' => 'Web', 'excel' => 'Excel', 'api' => 'API'][$rev->source] ?? ucfirst((string) $rev->source);
+                                            @endphp
+                                            <tr>
+                                                <td style="white-space:nowrap;">{{ $rev->created_at?->timezone('Asia/Jakarta')->format('d M Y H:i') }}</td>
+                                                <td><strong>{{ $prod?->code ?? '-' }}</strong><br><small class="text-muted">{{ $prod?->name }}</small></td>
+                                                <td>{{ $monthLabels[$rev->month] ?? $rev->month }}</td>
+                                                <td class="text-end">{{ $rev->old_qty === null ? '-' : $fmt($rev->old_qty) }}</td>
+                                                <td class="text-end"><strong>{{ $fmt($rev->new_qty) }}</strong></td>
+                                                <td class="text-end {{ $delta > 0 ? 'text-success' : ($delta < 0 ? 'text-danger' : '') }}">{{ $delta > 0 ? '+' : '' }}{{ $fmt($delta) }}</td>
+                                                <td>{{ $revisionUsers[$rev->changed_by] ?? '-' }}</td>
+                                                <td><span class="badge bg-secondary">{{ $viaLabel }}</span></td>
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            </div>
+                            @if($revisionTotal > $revisionRows->count())
+                                <p class="fc-help mb-0">Menampilkan {{ $fmt($revisionRows->count()) }} perubahan terbaru dari {{ $fmt($revisionTotal) }}.</p>
+                            @endif
+                        @endif
+                    </details>
+
                     {{-- Excel (opsional) --}}
                     <details class="fc-card fc-excel" {{ session('import_errors') ? 'open' : '' }}>
                         <summary><i class="fi-rs-download"></i> Isi lewat Excel <small>(opsional, praktis untuk banyak produk sekaligus)</small></summary>
@@ -283,6 +321,9 @@
     .fc-empty-icon { width: 64px; height: 64px; border-radius: 50%; background: rgba(106, 27, 27, 0.08); color: #6A1B1B; display: inline-flex; align-items: center; justify-content: center; font-size: 28px; margin-bottom: 12px; }
     .fc-empty h2, .fc-empty h3 { font-size: 18px; font-weight: 800; color: #253D4E; margin-bottom: 6px; }
     .fc-empty p { color: #6b7280; max-width: 420px; margin: 0 auto 16px; font-size: 14px; }
+    .fc-history summary { cursor: pointer; font-weight: 700; color: #6A1B1B; list-style: none; display: flex; align-items: center; gap: 8px; }
+    .fc-history-table { font-size: 13px; }
+    .fc-history-table th { color: #8A7B70; font-weight: 700; white-space: nowrap; }
     .fc-excel summary { cursor: pointer; font-weight: 700; color: #6A1B1B; list-style: none; display: flex; align-items: center; gap: 8px; }
     .fc-excel summary::-webkit-details-marker { display: none; }
     .fc-excel summary { flex-wrap: wrap; }
