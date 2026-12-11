@@ -270,8 +270,9 @@ class OutletController extends Controller
         }
 
         $user = $outlet; // to match view variable
+        $salesList = $this->salesOptions($outlet);
 
-        return view('admin.outlets.edit', compact('user') + $this->panel());
+        return view('admin.outlets.edit', compact('user', 'salesList') + $this->panel());
     }
 
     /**
@@ -284,16 +285,31 @@ class OutletController extends Controller
         }
 
         // Form edit mengubah level reseller dan (admin pusat) hub; data lain (nama, email, telepon, sales, kode QAD) read-only.
+        $currentSales = trim((string) $outlet->sales_code);
+        $newSales = trim((string) $request->input('sales_code', $currentSales));
+        $salesChanged = $request->has('sales_code') && $newSales !== $currentSales;
+
         $request->validate([
             'is_reseller' => ['nullable', 'boolean'],
             'hub_id' => $this->hubRules($outlet),
+            // Kode sales hanya divalidasi bila diubah (kode lama bisa sudah tidak ada di daftar pilihan).
+            'sales_code' => $salesChanged ? $this->salesCodeRules($outlet) : ['nullable', 'string'],
         ]);
 
         $data = [];
 
-        // Hub dikosongkan = tidak diubah (hub tetap seperti yang tercatat).
+        // Hub: pilihan eksplisit admin menang; bila hanya sales yang berganti, hub mengikuti hub sales baru
+        // (sales tanpa hub/distributor: hub tetap). Kosong/tidak berubah = hub tetap.
         if ($request->filled('hub_id') && (string) $request->hub_id !== (string) $outlet->hub_id) {
             $data['hub_id'] = (string) $request->hub_id;
+        } elseif ($salesChanged) {
+            $salesHub = User::hubIdForSalesCode($newSales);
+            if ($salesHub && (string) $salesHub !== (string) $outlet->hub_id) {
+                $data['hub_id'] = $salesHub;
+            }
+        }
+        if ($salesChanged) {
+            $data['sales_code'] = $newSales !== '' ? $newSales : null;
         }
 
         // Level reseller bisa diberikan ke user biasa maupun outlet.
