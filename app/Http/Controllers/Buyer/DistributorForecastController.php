@@ -58,6 +58,10 @@ class DistributorForecastController extends Controller
             'totals' => $totals,
             'salesName' => DistributorForecastService::salesName($distributor),
             'service' => $this->service,
+            'revisionRows' => $revisionRows,
+            'revisionProducts' => $revisionProducts,
+            'revisionUsers' => $revisionUsers,
+            'revisionTotal' => $revisionTotal,
         ]);
     }
 
