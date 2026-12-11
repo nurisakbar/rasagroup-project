@@ -1441,6 +1441,7 @@
                         @endif
 
                         <!-- Zoho Sync Log -->
+                        @if($order->shipsFromZohoStockWarehouse() || !empty($order->zoho_salesorder_id) || !empty($order->zoho_invoice_id) || !empty($order->zoho_payment_id))
                         <li>
                             @php
                                 $isZohoSynced = !empty($order->zoho_salesorder_id) || !empty($order->zoho_invoice_id) || !empty($order->zoho_payment_id);
@@ -1483,6 +1484,7 @@
                                 </div>
                             </div>
                         </li>
+                        @endif
 
                         <li>
                             <i class="fa fa-clock-o bg-gray"></i>

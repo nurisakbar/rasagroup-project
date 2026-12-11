@@ -100,7 +100,7 @@ return [
                     'faspay_maybank_va'  => env('FASPAY_RDI_VA_MAYBANK', '78218052'),
                     'faspay_danamon_va'  => env('FASPAY_RDI_VA_DANAMON', '797039'),
                     'faspay_bsi_va'      => env('FASPAY_RDI_VA_BSI', '12601021'),
-                    'faspay_bca_va'      => env('FASPAY_RDI_VA_BCA', ''),
+                    'faspay_bca_va'      => env('FASPAY_RDI_VA_BCA', '19005023'),
                 ],
             ],
 

@@ -64,7 +64,13 @@
                         <form method="POST" action="{{ route('buyer.forecast.resend', ['year' => $year]) }}">
                             @csrf
                             <button type="submit" class="btn btn-sm btn-outline-secondary">Kirim ulang ke WMS</button>
+                            @if($wmsCurls)
+                                <button type="button" class="btn btn-sm btn-outline-secondary" id="fc-copy-curl">Salin curl</button>
+                            @endif
                         </form>
+                        @if($wmsCurls)
+                            <textarea id="fc-curl-text" class="d-none" readonly>{{ implode("\n\n", $wmsCurls) }}</textarea>
+                        @endif
                     </div>
 
                     @if(session('import_errors'))
@@ -358,6 +364,12 @@
 
 @push('scripts')
 <script>
+document.getElementById('fc-copy-curl')?.addEventListener('click', function () {
+    var btn = this, ta = document.getElementById('fc-curl-text'), text = ta.value;
+    var done = function () { var t = btn.textContent; btn.textContent = 'Tersalin!'; setTimeout(function () { btn.textContent = t; }, 1500); };
+    if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(text).then(done); return; }
+    ta.classList.remove('d-none'); ta.select(); document.execCommand('copy'); ta.classList.add('d-none'); done();
+});
 (function () {
     var form = document.getElementById('forecast-form');
     if (form) {
