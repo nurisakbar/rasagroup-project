@@ -213,7 +213,10 @@ class OrderController extends Controller
 
         // Order yang dibayar ke distributor: pembeli memilih rekening tujuan transfer.
         $destinationAccounts = $order->isPaidToDistributor()
-            ? \App\Models\DistributorBankAccount::where('distributor_id', $order->payment_distributor_id)->where('is_active', true)->orderBy('bank_name')->get()
+            ? \App\Models\DistributorBankAccount::where('distributor_id', $order->payment_distributor_id)->where('is_active', true)
+                // Rekening sudah dipilih saat checkout: hanya itu yang ditampilkan.
+                ->when($order->payment_destination_account_id, fn ($q, $id) => $q->whereKey($id))
+                ->orderBy('bank_name')->get()
             : collect();
 
         return view('buyer.orders.confirm-payment', compact('order', 'destinationAccounts'));
@@ -238,6 +241,7 @@ class OrderController extends Controller
             ]);
             $destination = \App\Models\DistributorBankAccount::where('distributor_id', $order->payment_distributor_id)
                 ->where('is_active', true)
+                ->when($order->payment_destination_account_id, fn ($q, $id) => $q->whereKey($id))
                 ->whereKey($request->destination_account_id)
                 ->first();
             if (! $destination) {
