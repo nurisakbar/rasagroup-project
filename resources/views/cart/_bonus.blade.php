@@ -1,5 +1,5 @@
-@php $bonus = $bonus ?? []; @endphp
-@if(count($bonus))
+@php $bonus = $bonus ?? []; $otherRules = $otherRules ?? collect(); @endphp
+@if(count($bonus) || count($otherRules))
     <div class="mb-30" style="border: 1px solid #E3D6C8; border-radius: 14px; background: #fffaf3; padding: 16px 18px;">
         <h5 class="mb-15" style="color: #6A1B1B; font-weight: 800;"><i class="fi-rs-gift mr-5"></i>Bonus Pembelian</h5>
         @foreach($bonus as $e)
@@ -31,6 +31,14 @@
                     <div class="text-muted">Beli {{ $e['remaining'] }} {{ $rule->unitLabel() }} lagi untuk mendapat {{ $rule->gift_qty }} {{ $rule->unitLabel() }} bonus
                         ({{ $rule->isFixed() ? $rule->giftProducts->first()?->display_name : 'pilih produk bebas' }}).</div>
                 @endif
+                @include('cart._bonus_howto', ['rule' => $rule])
+            </div>
+        @endforeach
+        @foreach($otherRules as $rule)
+            <div class="mb-15 pb-15" style="{{ $loop->last ? '' : 'border-bottom: 1px dashed #E3D6C8;' }}">
+                <div class="fw-bold">{{ $rule->name }}</div>
+                <div class="text-muted">Belum ada produk syarat di keranjang Anda.</div>
+                @include('cart._bonus_howto', ['rule' => $rule])
             </div>
         @endforeach
     </div>
