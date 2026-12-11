@@ -481,6 +481,15 @@ class ZohoService
     /**
      * Base HTTP Client configured with Authorization and Org ID
      */
+    /** Pengali harga sebelum PPN menjadi harga termasuk PPN 11%. */
+    public const PPN_MULTIPLIER = 1.11;
+
+    /** Harga baris yang dikirim ke Zoho: harga list × pengali PPN (1.0 bila tanpa PPN), dibulatkan 2 desimal. */
+    public static function inclusivePrice(float|int|string $listPrice, float $multiplier): float
+    {
+        return round((float) $listPrice * $multiplier, 2);
+    }
+
     protected function client()
     {
         if (! static::isEnabled()) {
@@ -763,7 +772,10 @@ class ZohoService
             $zohoLineItems = [];
 
             $usesPpn = ($order->pakai_ppn || ($order->user && $order->user->usesPpn()));
-            $taxId = $usesPpn ? $this->resolvePpnTaxId() : null;
+            // Pembukuan Zoho tanpa pajak: order ber-PPN dikirim dengan harga sudah termasuk PPN (mis. 100.000 → 111.000),
+            // tanpa tax_id. SO lama yang sudah memakai tax_id tetap diproses dengan cara lama (lihat pembuatan invoice).
+            $taxId = null;
+            $ppnMultiplier = $usesPpn ? self::PPN_MULTIPLIER : 1.0;
 
             // Harga per item, sama dengan payload QAD: rate = harga list (DPP katalog), diskon = % per baris.
             // Diskon lama di level order ikut dilebur ke tiap baris (lihat SalesLinePricing).
@@ -772,13 +784,12 @@ class ZohoService
             foreach ($order->items as $index => $item) {
                 $pricing = SalesLinePricing::forItem($item, (float) $item->soldBaseUnitPrice());
                 $linePricing[$index] = $pricing;
-                $netDpp += round($pricing['net_price'] * (float) $item->quantity, 2);
+                $netDpp += round($pricing['net_price'] * $ppnMultiplier * (float) $item->quantity, 2);
             }
 
             $shippingCost = (float) ($order->shipping_cost ?? 0);
             $totalAmount = (float) $order->total_amount;
-            $estimatedTax = ($usesPpn && $taxId) ? round($netDpp * 0.11, 2) : 0.0;
-            $estimatedTotal = $netDpp + $estimatedTax + $shippingCost;
+            $estimatedTotal = $netDpp + $shippingCost;
             $roundingAdjustment = round($totalAmount - $estimatedTotal, 2);
 
             $adjustmentPayload = [];
@@ -804,7 +815,7 @@ class ZohoService
                     $lineItem = [
                         'item_id' => $this->resolveItem($item->product),
                         'quantity' => $item->quantity,
-                        'rate' => $pricing['list_price'],
+                        'rate' => self::inclusivePrice($pricing['list_price'], $ppnMultiplier),
                         'location_id' => $locationId,
                     ];
                     if ($pricing['discount_percent'] > 0) {
@@ -870,11 +881,13 @@ class ZohoService
                 // Invoice tertaut ke baris SO: Zoho melacak batch di Package (dibuat setelah payment), bukan di invoice.
                 $invoiceLineItems = [];
                 foreach (array_values($zohoLineItems) as $index => $zItem) {
+                    // SO lama masih berpajak (tax_id ada): harga tetap sebelum PPN. SO baru: harga sudah termasuk PPN.
+                    $lineMultiplier = empty($zItem['tax_id']) ? $ppnMultiplier : 1.0;
                     $invItem = [
                         'item_id' => $zItem['item_id'],
                         'salesorder_item_id' => $zItem['line_item_id'] ?? null,
                         'quantity' => $zItem['quantity'],
-                        'rate' => $soIsItemLevel ? $linePricing[$index]['list_price'] : $zItem['rate'],
+                        'rate' => $soIsItemLevel ? self::inclusivePrice($linePricing[$index]['list_price'], $lineMultiplier) : $zItem['rate'],
                         'location_id' => $zItem['location_id'] ?? $locationId,
                         'account_id' => $salesAccountId,
                     ];

@@ -54,38 +54,7 @@ class SendForecastToWmsJob implements ShouldQueue, ShouldBeUniqueUntilProcessing
             return;
         }
 
-        // Bulan yang pernah berisi angka dan kini nol tetap dikirim (qty 0) agar WMS ikut turun.
-        $touched = DistributorForecastRevision::where('forecast_id', $forecast->id)
-            ->get(['product_id', 'month'])
-            ->groupBy('product_id')
-            ->map(fn ($rows) => $rows->pluck('month')->map(fn ($m) => (int) $m)->unique()->values()->all())
-            ->all();
-
-        $rows = [];
-        foreach ($forecast->lines as $line) {
-            $code = trim((string) ($line->product?->code ?? ''));
-            if ($code === '') {
-                continue;
-            }
-            $qty = [];
-            foreach (range(1, 12) as $m) {
-                $qty[$m] = $line->qty($m);
-            }
-            $rows[] = ['code' => $code, 'qty' => $qty, 'touched' => $touched[$line->product_id] ?? []];
-        }
-        // Baris yang sudah dihapus: seluruh bulan tersentuh dikirim sebagai 0.
-        $existing = $forecast->lines->pluck('product_id')->all();
-        foreach ($touched as $productId => $months) {
-            if (in_array($productId, $existing, true)) {
-                continue;
-            }
-            $code = trim((string) (\App\Models\Product::withoutGlobalScopes()->whereKey($productId)->value('code') ?? ''));
-            if ($code !== '') {
-                $rows[] = ['code' => $code, 'qty' => array_fill(1, 12, 0), 'touched' => $months];
-            }
-        }
-
-        $payloads = self::buildPayloads($shipTo, (int) $forecast->year, $rows);
+        $payloads = self::payloadsFor($forecast, $shipTo);
         if (! $payloads) {
             $this->mark($forecast, 'success', null);
 
@@ -119,6 +88,47 @@ class SendForecastToWmsJob implements ShouldQueue, ShouldBeUniqueUntilProcessing
         }
 
         $this->mark($forecast, $rejected ? 'partial' : 'success', $rejected ? 'Ditolak WMS: '.implode('; ', array_unique($rejected)) : null);
+    }
+
+    /**
+     * Payload yang dikirim ke WMS untuk satu forecast (satu request per kuartal).
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function payloadsFor(DistributorForecast $forecast, string $shipTo): array
+    {
+        // Bulan yang pernah berisi angka dan kini nol tetap dikirim (qty 0) agar WMS ikut turun.
+        $touched = DistributorForecastRevision::where('forecast_id', $forecast->id)
+            ->get(['product_id', 'month'])
+            ->groupBy('product_id')
+            ->map(fn ($rows) => $rows->pluck('month')->map(fn ($m) => (int) $m)->unique()->values()->all())
+            ->all();
+
+        $rows = [];
+        foreach ($forecast->lines as $line) {
+            $code = trim((string) ($line->product?->code ?? ''));
+            if ($code === '') {
+                continue;
+            }
+            $qty = [];
+            foreach (range(1, 12) as $m) {
+                $qty[$m] = $line->qty($m);
+            }
+            $rows[] = ['code' => $code, 'qty' => $qty, 'touched' => $touched[$line->product_id] ?? []];
+        }
+        // Baris yang sudah dihapus: seluruh bulan tersentuh dikirim sebagai 0.
+        $existing = $forecast->lines->pluck('product_id')->all();
+        foreach ($touched as $productId => $months) {
+            if (in_array($productId, $existing, true)) {
+                continue;
+            }
+            $code = trim((string) (\App\Models\Product::withoutGlobalScopes()->whereKey($productId)->value('code') ?? ''));
+            if ($code !== '') {
+                $rows[] = ['code' => $code, 'qty' => array_fill(1, 12, 0), 'touched' => $months];
+            }
+        }
+
+        return self::buildPayloads($shipTo, (int) $forecast->year, $rows);
     }
 
     public function failed(\Throwable $e): void

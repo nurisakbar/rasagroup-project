@@ -909,9 +909,10 @@ class Order extends Model
             && ! $this->shipsFromZohoStockWarehouse();
     }
 
+    /** Order dikirim ke Zoho hanya bila gudang pengirimnya bersumber stok Zoho. */
     public function shouldSyncToZoho(): bool
     {
-        return ! $this->shipsFromEcommerceWarehouse();
+        return ! $this->shipsFromEcommerceWarehouse() && $this->shipsFromZohoStockWarehouse();
     }
 
     /**

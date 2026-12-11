@@ -49,7 +49,7 @@ class SyncOrderToZohoJob implements ShouldQueue, ShouldBeUnique
         }
 
         if (! $order->shouldSyncToZoho()) {
-            Log::info("SyncOrderToZohoJob: Order {$order->order_number} dilewati, gudang pengirim ditandai ecom.");
+            Log::info("SyncOrderToZohoJob: Order {$order->order_number} dilewati, gudang pengirim bukan bersumber stok Zoho.");
             return;
         }
 
