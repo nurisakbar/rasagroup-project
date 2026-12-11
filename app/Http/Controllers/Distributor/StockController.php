@@ -111,7 +111,9 @@ class StockController extends Controller
                         <i class="fi-rs-edit mr-5"></i> Update
                     </button>';
                     
-                    return '<div class="d-flex justify-content-end gap-2">' . $updateBtn . '</div>';
+                    $historyBtn = '<a href="' . route('distributor.stock.histories', ['warehouse_id' => $stock->warehouse_id, 'product_id' => $stock->product_id]) . '" class="btn btn-outline-secondary btn-sm"><i class="fi-rs-time-past mr-5"></i> Riwayat</a>';
+
+                    return '<div class="d-flex justify-content-end gap-2">' . $historyBtn . $updateBtn . '</div>';
                 })
                 ->setRowClass(fn (WarehouseStock $stock) => $stock->stock <= 10 ? 'stock-row-low' : '')
                 ->rawColumns(['product_image', 'product_name', 'product_brand', 'stock_badge', 'action'])
@@ -195,6 +197,57 @@ class StockController extends Controller
     }
 
     /**
+     * Riwayat perubahan stok seluruh produk di satu gudang (penyesuaian manual, konversi order pembelian,
+     * POS, order subdist). Bisa difilter per produk (?product_id=).
+     */
+    public function histories(Request $request)
+    {
+        $warehouse = $this->currentWarehouse($request);
+        $warehouses = Auth::user()->distributorWarehouses();
+        $product = $request->filled('product_id') ? Product::withoutGlobalScopes()->find($request->input('product_id')) : null;
+
+        if ($request->ajax()) {
+            $query = WarehouseStockHistory::with(['order:id,order_number', 'user:id,name', 'product:id,code,name,commercial_name'])
+                ->where('warehouse_id', $warehouse->id)
+                ->when($product, fn ($q) => $q->where('product_id', $product->id));
+
+            if ($request->filled('search') && ! empty($request->search['value'])) {
+                $term = $request->search['value'];
+                $query->where(function ($q) use ($term) {
+                    $q->where('notes', 'like', "%{$term}%")
+                        ->orWhereHas('product', fn ($p) => $p->where('name', 'like', "%{$term}%")->orWhere('code', 'like', "%{$term}%"))
+                        ->orWhereHas('order', fn ($o) => $o->where('order_number', 'like', "%{$term}%"));
+                });
+            }
+
+            return DataTables::of($query)
+                ->order(fn ($q) => $q->orderByDesc('created_at'))
+                ->addColumn('waktu', fn ($h) => $h->created_at?->timezone('Asia/Jakarta')->format('d M Y, H:i'))
+                ->addColumn('produk', fn ($h) => '<strong>' . e($h->product?->code ?? '-') . '</strong><br><small class="text-muted">' . e($h->product?->display_name ?? '') . '</small>')
+                ->addColumn('perubahan', function ($h) {
+                    $delta = (int) $h->stock_after - (int) $h->stock_before;
+                    $cls = $delta > 0 ? 'text-success' : ($delta < 0 ? 'text-danger' : 'text-muted');
+
+                    return '<span class="text-muted">' . number_format($h->stock_before) . '</span> <i class="fi-rs-arrow-small-right"></i> <strong>' . number_format($h->stock_after) . '</strong>'
+                        . '<br><small class="' . $cls . '">' . ($delta > 0 ? '+' : '') . number_format($delta) . ' unit</small>';
+                })
+                ->addColumn('keterangan', function ($h) {
+                    $html = e($h->notes ?: '-');
+                    if ($h->order) {
+                        $html .= '<br><small class="text-muted">Order ' . e($h->order->order_number) . '</small>';
+                    }
+
+                    return $html;
+                })
+                ->addColumn('oleh', fn ($h) => e($h->user?->name ?? '-'))
+                ->rawColumns(['produk', 'perubahan', 'keterangan'])
+                ->make(true);
+        }
+
+        return view('buyer.distributor.stock.histories', compact('warehouse', 'warehouses', 'product'));
+    }
+
+    /**
      * Show stock history for a specific stock.
      */
     public function history(WarehouseStock $stock, Request $request)
@@ -205,6 +258,8 @@ class StockController extends Controller
         if (! $user->distributorWarehouses()->contains('id', $stock->warehouse_id)) {
             abort(403, 'Unauthorized action.');
         }
+
+        return redirect()->route('distributor.stock.histories', ['warehouse_id' => $stock->warehouse_id, 'product_id' => $stock->product_id]);
 
         $stock->load(['product.brand', 'product.category', 'warehouse']);
 

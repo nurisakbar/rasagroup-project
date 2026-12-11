@@ -595,6 +595,7 @@ Route::prefix('distributor')->name('distributor.')->group(function () {
         
         // Stock Management
         Route::get('/stock', [App\Http\Controllers\Distributor\StockController::class, 'index'])->name('stock.index');
+        Route::get('/stock/riwayat', [App\Http\Controllers\Distributor\StockController::class, 'histories'])->name('stock.histories');
         Route::get('/stock/{stock}/history', [App\Http\Controllers\Distributor\StockController::class, 'history'])->name('stock.history');
         Route::put('/stock/{stock}', [App\Http\Controllers\Distributor\StockController::class, 'update'])->name('stock.update');
         Route::post('/stock/sync', [App\Http\Controllers\Distributor\StockController::class, 'sync'])->name('stock.sync');
