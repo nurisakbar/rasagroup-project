@@ -195,6 +195,7 @@ Route::prefix('buyer')->name('buyer.')->middleware(['auth', 'wa.verified', \App\
     Route::post('/forecast/lines', [App\Http\Controllers\Buyer\DistributorForecastController::class, 'store'])->name('forecast.store');
     Route::put('/forecast', [App\Http\Controllers\Buyer\DistributorForecastController::class, 'update'])->name('forecast.update');
     Route::delete('/forecast/lines/{line}', [App\Http\Controllers\Buyer\DistributorForecastController::class, 'destroy'])->name('forecast.destroy');
+    Route::post('/forecast/kirim-wms', [App\Http\Controllers\Buyer\DistributorForecastController::class, 'resendToWms'])->name('forecast.resend');
     Route::get('/forecast/export', [App\Http\Controllers\Buyer\DistributorForecastController::class, 'export'])->name('forecast.export');
     Route::post('/forecast/import', [App\Http\Controllers\Buyer\DistributorForecastController::class, 'import'])->name('forecast.import');
 });

@@ -50,6 +50,23 @@
                         </div>
                     </div>
 
+                    {{-- Status pengiriman ke WMS --}}
+                    @php
+                        $wmsLabels = ['success' => ['Terkirim ke WMS', 'success'], 'partial' => ['Terkirim sebagian', 'warning'], 'failed' => ['Gagal dikirim', 'danger']];
+                        [$wmsText, $wmsTone] = $wmsLabels[$forecast->wms_status] ?? ['Belum dikirim ke WMS', 'secondary'];
+                    @endphp
+                    <div class="fc-card fc-wms d-flex flex-wrap align-items-center justify-content-between" style="gap:12px;">
+                        <div>
+                            <span class="badge bg-{{ $wmsTone }}">{{ $wmsText }}</span>
+                            @if($forecast->wms_sent_at)<small class="text-muted ms-2">terakhir berhasil {{ $forecast->wms_sent_at->timezone('Asia/Jakarta')->format('d M Y H:i') }} WIB</small>@endif
+                            @if($forecast->wms_error)<div class="small mt-5 {{ $forecast->wms_status === 'failed' ? 'text-danger' : 'text-muted' }}">{{ $forecast->wms_error }}</div>@endif
+                        </div>
+                        <form method="POST" action="{{ route('buyer.forecast.resend', ['year' => $year]) }}">
+                            @csrf
+                            <button type="submit" class="btn btn-sm btn-outline-secondary">Kirim ulang ke WMS</button>
+                        </form>
+                    </div>
+
                     @if(session('import_errors'))
                         <div class="alert alert-danger fc-alert">
                             <strong>Kesalahan di file:</strong>
