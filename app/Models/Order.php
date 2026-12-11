@@ -43,6 +43,7 @@ class Order extends Model
         'payment_term_days',
         'payment_due_at',
         'payment_destination_account',
+        'payment_destination_account_id',
         'company',
         'payment_status',
         'paid_at',

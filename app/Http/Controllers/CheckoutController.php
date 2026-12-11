@@ -883,7 +883,22 @@ class CheckoutController extends Controller
             'payment_method' => ['required', 'string', Rule::in($allowedPayments)],
             'top_days' => ['nullable', 'required_if:payment_method,' . Order::PAYMENT_DISTRIBUTOR_TOP, 'integer', Rule::in(Order::DISTRIBUTOR_TOP_TERMS)],
             'sales_code' => ['nullable', 'string', 'max:255'],
+            'destination_account_id' => ['nullable', 'required_if:payment_method,' . Order::PAYMENT_DISTRIBUTOR_TRANSFER, 'string'],
+        ], [
+            'destination_account_id.required_if' => 'Pilih rekening distributor tujuan transfer.',
         ]);
+
+        // Rekening tujuan harus milik distributor pembayaran dan aktif.
+        $destinationAccount = null;
+        if ($isDistributorTransfer) {
+            $destinationAccount = $paymentDistributor->bankAccounts()
+                ->where('is_active', true)
+                ->whereKey($request->destination_account_id)
+                ->first();
+            if (! $destinationAccount) {
+                return back()->withInput()->with('error', 'Rekening tujuan tidak valid. Pilih rekening distributor yang tersedia.');
+            }
+        }
 
         // Verify address belongs to user
         $address = Address::where('id', $request->address_id)
@@ -1292,6 +1307,8 @@ class CheckoutController extends Controller
                 'shipping_address' => $shippingAddressText,
                 'payment_method' => $request->payment_method,
                 'payment_distributor_id' => $paidToDistributor ? $paymentDistributor->id : null,
+                'payment_destination_account_id' => $destinationAccount?->id,
+                'payment_destination_account' => $destinationAccount?->label(),
                 'payment_term_days' => $isDistributorTop ? (int) $request->top_days : null,
                 'payment_due_at' => $isDistributorTop ? now()->addDays((int) $request->top_days)->toDateString() : null,
                 'company' => \App\Services\FaspayConfig::companyForWarehouse($sourceWarehouse),

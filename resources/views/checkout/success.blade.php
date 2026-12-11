@@ -319,10 +319,13 @@
                                     @php
                                         $payDistributor = $order->paymentDistributor;
                                         $payAccounts = $payDistributor ? $payDistributor->bankAccounts()->where('is_active', true)->get() : collect();
+                                        // Pembeli sudah memilih rekening saat checkout: tampilkan rekening itu saja.
+                                        $chosenAccount = $order->payment_destination_account_id ? $payAccounts->firstWhere('id', $order->payment_destination_account_id) : null;
+                                        if ($chosenAccount) { $payAccounts = collect([$chosenAccount]); }
                                     @endphp
                                     <div class="p-30 border-radius-20 bg-white shadow-sm" style="border: 1px solid #ECECEC;">
                                         <h5 class="mb-5" style="color: #253D4E;"><i class="fi-rs-bank mr-5" style="color: #6A1B1B;"></i>Transfer ke Rekening Distributor</h5>
-                                        <p class="font-sm text-muted mb-15">Transfer <strong>Rp {{ number_format($order->total_amount, 0, ',', '.') }}</strong> ke salah satu rekening <strong>{{ $payDistributor?->name }}</strong> berikut, lalu unggah bukti transfer. Pembayaran dikonfirmasi oleh distributor.</p>
+                                        <p class="font-sm text-muted mb-15">Transfer <strong>Rp {{ number_format($order->total_amount, 0, ',', '.') }}</strong> ke {{ $chosenAccount ? 'rekening' : 'salah satu rekening' }} <strong>{{ $payDistributor?->name }}</strong> berikut, lalu unggah bukti transfer. Pembayaran dikonfirmasi oleh distributor.</p>
                                         @if($payAccounts->isEmpty())
                                             <div class="alert alert-warning font-sm">Distributor belum mengatur rekening. Hubungi distributor untuk info pembayaran.</div>
                                         @endif

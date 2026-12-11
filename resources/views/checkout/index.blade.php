@@ -251,7 +251,8 @@
                                         <li><span>2</span>Unggah bukti transfer</li>
                                         <li><span>3</span>Distributor mengonfirmasi</li>
                                     </ol>
-                                    @include('partials.distributor-bank-accounts', ['accounts' => $distributorAccounts])
+                                    <p class="font-sm text-muted mb-10">Pilih rekening tujuan transfer. Nomor rekening lengkap ditampilkan di halaman berikutnya setelah pesanan dibuat.</p>
+                                    @include('partials.distributor-bank-account-select', ['accounts' => $distributorAccounts])
                                 </div>
                             </div>
                             @endif

@@ -49,7 +49,7 @@
                                                                 @foreach($destinationAccounts as $account)
                                                                     <label class="dest-account">
                                                                         <input type="radio" name="destination_account_id" value="{{ $account->id }}" required
-                                                                               @checked(old('destination_account_id', $destinationAccounts->count() === 1 ? $account->id : null) === $account->id)>
+                                                                               @checked(old('destination_account_id', $order->payment_destination_account_id ?: ($destinationAccounts->count() === 1 ? $account->id : null)) === $account->id)>
                                                                         <span class="dest-box">
                                                                             <span class="dest-check"></span>
                                                                             <span class="dest-text">
