@@ -14,11 +14,11 @@ use App\Models\User;
  * |---------------|--------------------|---------------------|--------------------------------------|----------------|---------------------------|
  * | Reseller      | Tanpa MOQ          | 15%                 | 8%                                   | 10%            | 7%                        |
  * | Subdist       | > 50 karton        | 15%                 | 8%                                   | 10%            | 7%                        |
- * | Outlet        | 1-2 karton         | 2.5%                | 2%                                   | 2.5%           | 2%                        |
- * | Outlet        | 3-8 karton         | 5%                  | 4%                                   | 5%             | 4%                        |
- * | Outlet        | 9-18 karton        | 7.5%                | 5%                                   | 7.5%           | 5%                        |
- * | Outlet        | 19-30 karton       | 10%                 | 6%                                   | 10%            | 6%                        |
- * | Outlet        | > 30 karton        | 10%                 | 6% (tier tertinggi)                  | 10%            | 6% (tier tertinggi)       |
+ * | Outlet        | 3-5 karton         | 2.5%                | 2%                                   | 4%             | 2%                        |
+ * | Outlet        | 6-10 karton        | 5%                  | 4%                                   | 5%             | 4%                        |
+ * | Outlet        | 11-20 karton       | 7.5%                | 5%                                   | 6%             | 5%                        |
+ * | Outlet        | > 20 karton (21+)  | 10%                 | 6%                                   | 7%             | 6%                        |
+ * | Outlet        | < 3 karton         | tanpa diskon        |                                      |                |                           |
  *
  * Reseller (flag `is_reseller = true`) langsung mendapat diskon sesuai brand & kategori tanpa syarat MOQ
  * dan tanpa kode sales. Subdist (role `subdist` non-reseller) tetap memakai syarat > 50 karton per grup
