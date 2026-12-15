@@ -72,14 +72,15 @@ class DiscountTierTest extends TestCase
 
         $this->assertSame(['syrup_sauce' => 0, 'others' => 1], $result['cartons_per_group']);
         $this->assertSame(0.0, $result['line_percentages'][$syrup->id]);
-        $this->assertSame(2.0, $result['line_percentages'][$pulp->id]);
-        $this->assertSame(2.0, $result['line_percentages'][$cocoa->id]);
-        $this->assertCount(1, $result['discount_details']);
+        // 1 karton < MOQ outlet (3 karton) -> belum ada diskon.
+        $this->assertSame(0.0, $result['line_percentages'][$pulp->id]);
+        $this->assertSame(0.0, $result['line_percentages'][$cocoa->id]);
+        $this->assertCount(0, $result['discount_details']);
     }
 
     public function test_each_group_gets_its_own_tier(): void
     {
-        // Syrup + Sauce digabung: 12 + 6 = 3 karton -> 5%. Pulp + Powder: 6 + 6 = 2 karton -> 2%.
+        // Syrup + Sauce digabung: 12 + 6 = 3 karton -> 2,5%. Pulp + Powder: 6 + 6 = 2 karton -> belum ada diskon.
         $carts = collect([
             $syrup = $this->line('Syrup', 12),
             $this->line('SAUCE', 6),
@@ -90,8 +91,8 @@ class DiscountTierTest extends TestCase
         $result = $this->service->calculateCartDiscount($carts, $this->outlet, $this->salesCode);
 
         $this->assertSame(['syrup_sauce' => 3, 'others' => 2], $result['cartons_per_group']);
-        $this->assertSame(5.0, $result['line_percentages'][$syrup->id]);
-        $this->assertSame(2.0, $result['line_percentages'][$pulp->id]);
+        $this->assertSame(2.5, $result['line_percentages'][$syrup->id]);
+        $this->assertSame(0.0, $result['line_percentages'][$pulp->id]);
     }
 
     public function test_carton_size_follows_product(): void
@@ -115,10 +116,11 @@ class DiscountTierTest extends TestCase
     public function test_outlet_tiers_match_table(): void
     {
         $expected = [
-            1 => [2.5, 2.0], 2 => [2.5, 2.0],
-            3 => [5.0, 4.0], 8 => [5.0, 4.0],
-            9 => [7.5, 5.0], 18 => [7.5, 5.0],
-            19 => [10.0, 6.0], 30 => [10.0, 6.0],
+            1 => [0.0, 0.0], 2 => [0.0, 0.0],
+            3 => [2.5, 2.0], 5 => [2.5, 2.0],
+            6 => [5.0, 4.0], 10 => [5.0, 4.0],
+            11 => [7.5, 5.0], 20 => [7.5, 5.0],
+            21 => [10.0, 6.0], 32 => [10.0, 6.0],
         ];
 
         foreach ($expected as $cartons => [$syrup, $others]) {
@@ -127,11 +129,22 @@ class DiscountTierTest extends TestCase
         }
     }
 
-    public function test_outlet_above_thirty_cartons_uses_maximum_discount(): void
+    public function test_outlet_above_twenty_cartons_uses_maximum_discount(): void
     {
-        foreach ([31, 50, 200] as $cartons) {
+        foreach ([33, 50, 200] as $cartons) {
             $this->assertSame(10.0, $this->service->tierPercentage($this->outlet, 'syrup_sauce', $cartons), "Syrup {$cartons} karton");
             $this->assertSame(6.0, $this->service->tierPercentage($this->outlet, 'others', $cartons), "Others {$cartons} karton");
+        }
+    }
+
+    public function test_outlet_multibev_syrup_uses_its_own_percentages(): void
+    {
+        $product = new Product(['name' => 'Multibev Syrup uji']);
+        $product->setRelation('brand', new \App\Models\Brand(['name' => 'Multibev']));
+        $product->setRelation('category', new Category(['name' => 'Syrup']));
+
+        foreach ([3 => 4.0, 6 => 5.0, 11 => 6.0, 21 => 7.0] as $cartons => $percent) {
+            $this->assertSame($percent, $this->service->tierPercentage($this->outlet, 'syrup_sauce', $cartons, $product), "Multibev syrup {$cartons} karton");
         }
     }
 
@@ -156,7 +169,7 @@ class DiscountTierTest extends TestCase
 
     public function test_no_discount_without_valid_sales_code(): void
     {
-        $carts = collect([$syrup = $this->line('Syrup', 12), $pulp = $this->line('PULP', 12)]);
+        $carts = collect([$syrup = $this->line('Syrup', 18), $pulp = $this->line('PULP', 18)]);
 
         foreach ([null, '', 'KODE-NGAWUR'] as $code) {
             $result = $this->service->calculateCartDiscount($carts, $this->outlet, $code);
@@ -165,7 +178,7 @@ class DiscountTierTest extends TestCase
             $this->assertSame([], $result['discount_details']);
         }
 
-        // Dengan kode sales terdaftar: 2 karton per grup -> 2,5% / 2%.
+        // Dengan kode sales terdaftar: 3 karton per grup -> 2,5% / 2%.
         $result = $this->service->calculateCartDiscount($carts, $this->outlet, $this->salesCode);
         $this->assertSame(2.5, $result['line_percentages'][$syrup->id]);
         $this->assertSame(2.0, $result['line_percentages'][$pulp->id]);
